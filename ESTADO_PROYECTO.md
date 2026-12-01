@@ -1380,3 +1380,20 @@ Brayan: «a las subtareas se pueda modificar lo escrito». Componente nuevo
 - Secciones creadas → ficha → Subtareas (`datos.nota`).
 - Proyectos MIP → al abrir una actividad o subtarea, «Texto de la actividad/subtarea».
 Prueba simulada: `node screenshot_editar_subtarea.mjs`.
+
+## 48. Salas eléctricas EWS y PO (30-11-2026)
+Brayan: «crear una base para agregar en un trabajo de la sala eléctrica, cada uno
+agregar imágenes y trabajos pendientes, materiales necesarios por cada sala» +
+«que se pueda cargar más salas eléctricas». Tarjeta fija `salas` en Planificación.
+- SQL `sql/34_salas_electricas.sql` (YA APLICADA): `salas_electricas`,
+  `sala_trabajos` (puerta, trabajo, pendiente/realizado, materiales jsonb
+  {material_id: cantidad}), `sala_materiales` (stock, en_sercabol). Solo
+  `es_editor_plan()`. Sembrada con la planilla «Trabajos salas electricas EWS - PO»:
+  7 salas, 27 trabajos (17 pendientes). Sala 16000 y 13 KVA salían dos veces en la
+  planilla (dentro de 5 PO y sueltas): se cargaron una vez.
+- `src/salas.ts` (datos + Excel), `src/PanelSalas.tsx` (inicio con tarjetas por
+  sala, vista de sala con trabajos por puerta, vista de materiales con balance y
+  matriz por sala), `src/Fotos.tsx` (miniaturas, cámara, achica a 1600 px;
+  adjuntos con ambito `sala` / `sala_trabajo`).
+- Borrar sala = `activa=false` (queda guardada). Borrar trabajo = real, con confirmación.
+Prueba simulada: `node screenshot_salas.mjs`.

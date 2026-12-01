@@ -808,3 +808,64 @@ textarea { resize: vertical; }
 .texto-lapiz:hover { background: rgba(0,0,0,.06); }
 .texto-editando { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .texto-editando textarea { width: 100%; font: inherit; font-weight: 600; padding: 8px 10px; border-radius: 8px; resize: vertical; }
+
+/* --- Salas eléctricas (30-11-2026) --- */
+.salas-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.salas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.sala-card { text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); cursor: pointer; font: inherit; color: var(--ink); }
+.sala-card:active { transform: scale(.985); }
+.sala-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.sala-card-top b { font-size: 15.5px; }
+.sala-card small { color: var(--muted); font-size: 12px; }
+.sala-pend { flex: none; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #fdecea; color: #8f1d12; }
+.sala-pend.ok { background: #dcfce7; color: #166534; }
+.sala-barra { height: 6px; border-radius: 999px; background: #eef2f6; overflow: hidden; }
+.sala-barra i { display: block; height: 100%; background: #22c55e; border-radius: 999px; }
+.mat-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.mat-chip { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; background: #fff7e6; border: 1px solid #f5d9a8; color: #7a4b00; }
+.mat-chip b { font-weight: 800; }
+.sala-titulo { display: flex; align-items: center; gap: 8px; font-size: 19px; margin-bottom: 8px; }
+.sala-titulo .texto-editable, .sala-titulo .texto-editando { flex: 1; }
+.sala-nota { width: 100%; font: inherit; font-size: 13.5px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); resize: vertical; }
+.sala-grupo { margin-top: 12px; }
+.sala-puerta { font-size: 12.5px; font-weight: 800; color: var(--ink); margin: 0 0 6px 2px; }
+.sala-trabajo { list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+.sala-trabajo.hecho { background: #f6fbf7; }
+.sala-trabajo.hecho .plan-check { background: #22c55e; border-color: #16a34a; color: #fff; }
+.sala-trabajo.hecho .texto-editable b { color: var(--muted); font-weight: 500; }
+.sala-trabajo-fila { display: flex; align-items: flex-start; gap: 10px; }
+.sala-trabajo-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sala-detalle { border-top: 1px dashed var(--border); margin-top: 10px; padding-top: 4px; }
+.sala-detalle input { width: 100%; }
+.sala-nuevo { margin-top: 12px; padding: 12px; border: 1.5px solid var(--accent); border-radius: 12px; background: var(--surface); }
+.sala-nuevo input, .sala-nuevo textarea { width: 100%; font: inherit; }
+.mat-editor { display: flex; flex-direction: column; gap: 4px; }
+.mat-fila { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; font-size: 13.5px; }
+.mat-fila.on { background: #fff7e6; }
+.stepper { display: flex; align-items: center; gap: 4px; }
+.stepper button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 18px; font-weight: 700; cursor: pointer; }
+.stepper button:disabled { opacity: .35; }
+.stepper b { min-width: 22px; text-align: center; }
+.mat-tabla-caja { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.mat-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mat-tabla th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.mat-tabla td { padding: 7px 5px; border-bottom: 1px solid #f0f2f5; vertical-align: middle; }
+.mat-tabla td small { display: block; color: var(--muted); font-size: 11px; }
+.mat-tabla td.n { text-align: center; font-variant-numeric: tabular-nums; }
+.mat-tabla td input { width: 46px; min-width: 0; text-align: center; padding: 4px 2px; font-size: 14px; }
+.mat-tabla td.falta { color: #16a34a; font-weight: 800; }
+.mat-tabla td.falta.si { color: #b42318; }
+.mat-tabla.matriz th:not(:first-child) { white-space: normal; min-width: 70px; text-align: center; }
+.mat-tabla tr.total td { font-weight: 800; border-top: 2px solid var(--border); }
+.fotos-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.foto-mini { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #eef2f6; }
+.foto-mini img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; display: block; }
+.foto-doc { width: 100%; height: 100%; border: 0; background: #f1f5f9; font-size: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+.foto-doc span { font-size: 10px; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.foto-x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(15,23,42,.6); color: #fff; font-size: 12px; cursor: pointer; }
+.foto-borrar { position: absolute; inset: 0; background: rgba(15,23,42,.7); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.foto-mas { aspect-ratio: 1; border-radius: 10px; border: 1.5px dashed var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 24px; color: var(--accent-dark); cursor: pointer; text-align: center; }
+.foto-mas span { font-size: 11.5px; font-weight: 700; }
+.foto-grande { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; }
+.foto-grande img { max-width: 100%; max-height: 85vh; object-fit: contain; border-radius: 8px; }
+.foto-grande span { color: #cbd5e1; font-size: 12px; }

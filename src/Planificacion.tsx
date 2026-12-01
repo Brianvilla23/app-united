@@ -15,6 +15,7 @@ import PanelEntregas from './PanelEntregas'
 import EntregaPlanificacion from './EntregaPlanificacion'
 import PanelPlan from './PanelPlan'
 import PanelSeccion from './PanelSeccion'
+import PanelSalas from './PanelSalas'
 import NuevaSeccion from './NuevaSeccion'
 import { quienSoy } from './identidad'
 import {
@@ -256,6 +257,7 @@ export default function Planificacion() {
       {area === 'proyectos' && <PanelProyectos />}
       {area === 'entrega-propia' && <EntregaPlanificacion />}
       {area === 'entregas' && <PanelEntregas />}
+      {area === 'salas' && <PanelSalas />}
       {abierta && abierta.tipo !== 'fija' && <PanelSeccion seccion={abierta} />}
 
       {agregando && (
