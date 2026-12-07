@@ -8,7 +8,7 @@
 //
 // Esta pantalla NO muestra el resumen de los 12 racks: eso lo saca Planificación
 // en el Excel (Brayan, 20-11). Acá solo va lo que necesita quien está marcando.
-import { useRef, useState, type ReactNode, type TouchEvent } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { RACKS, TOTAL_VASIJAS, type Vista } from './rackLayout'
 import { MANIFOLDS } from './actividades'
 import { COLOR_AISLADA } from './aisladas'
@@ -26,68 +26,45 @@ type Lado = 'descarga' | 'alimentacion'
     diagrama de fugas usa para el canastillo. */
 const CANASTILLO: ReadonlySet<ComponenteFuga> = new Set<ComponenteFuga>(['C'])
 
-const ZOOM_MIN = 1
-const ZOOM_MAX = 4
-const PASOS = [1, 1.5, 2, 3, 4]
+/** Zoom del plano (Brayan, 07-12): «desde el celular zoom y que pueda ver todo
+    fácilmente». El zoom de antes iba DENTRO de una caja con barras propias y no
+    dejaba recorrer el plano con soltura. Ahora, mientras esta pantalla está
+    abierta, se usa el zoom NATIVO del celular (pellizcar como en una foto y
+    arrastrar libre por todo); el resto de la app sigue sin zoom, como app.
+    `touch-action: manipulation` deja pellizcar y arrastrar pero quita el
+    doble toque que agranda, para que tocar dos veces una pieza la marque y
+    desmarque sin saltos. */
+const VIEWPORT_CON_ZOOM =
+  'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=8.0, user-scalable=yes, viewport-fit=cover'
 
-/** Zoom del plano (Brayan, 20-11). La app bloquea el zoom de la página entera
-    (`user-scalable=no`) para que se sienta como app, así que el zoom va DENTRO
-    del plano: botones − / + y pellizco con dos dedos. Con un dedo se arrastra
-    para moverse y se toca para marcar, igual que sin zoom.
-    `ancho` es el ancho del plano sin zoom (CSS): el de manifolds calza en la
-    pantalla; el de vasijas es más ancho, para tocar con guantes. */
-function ZoomPlano({ ancho, children }: { ancho: string; children: ReactNode }) {
-  const [zoom, setZoom] = useState(1)
-  const caja = useRef<HTMLDivElement>(null)
-  const pellizco = useRef<{ d: number; z: number } | null>(null)
+const VIEWPORT_SIN_ZOOM =
+  'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
 
-  /** Cambia el zoom dejando quieto el centro de lo que se está mirando. */
-  const aplicar = (nuevo: number) => {
-    const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(nuevo * 100) / 100))
-    const c = caja.current
-    if (!c || z === zoom) { setZoom(z); return }
-    const r = z / zoom
-    const cx = c.scrollLeft + c.clientWidth / 2
-    const cy = c.scrollTop + c.clientHeight / 2
-    setZoom(z)
-    requestAnimationFrame(() => {
-      c.scrollLeft = cx * r - c.clientWidth / 2
-      c.scrollTop = cy * r - c.clientHeight / 2
-    })
-  }
-  const distancia = (e: TouchEvent) => {
-    const [a, b] = [e.touches[0], e.touches[1]]
-    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-  }
+function useZoomNativo() {
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+    if (!meta) return
+    meta.content = VIEWPORT_CON_ZOOM
+    // al salir, el resto de la app vuelve a quedar sin zoom (aunque se haya
+    // entrado por el link, que lo abre con zoom desde index.html)
+    return () => { meta.content = VIEWPORT_SIN_ZOOM }
+  }, [])
+}
 
+function PlanoLibre({ children }: { children: ReactNode }) {
   return (
     <>
-      <div className="hidro-zoom-bar">
-        <button className="btn sm ghost" aria-label="Alejar" disabled={zoom <= ZOOM_MIN}
-          onClick={() => aplicar([...PASOS].reverse().find((p) => p < zoom - 0.01) ?? ZOOM_MIN)}>−</button>
-        <span>Zoom {Math.round(zoom * 100)} %</span>
-        <button className="btn sm ghost" aria-label="Acercar" disabled={zoom >= ZOOM_MAX}
-          onClick={() => aplicar(PASOS.find((p) => p > zoom + 0.01) ?? ZOOM_MAX)}>+</button>
-        {zoom > 1 && <button className="btn sm ghost" onClick={() => aplicar(1)}>Ajustar</button>}
-      </div>
-      <div
-        ref={caja}
-        className={'hidro-zoom' + (zoom > 1 ? ' con-zoom' : '')}
-        onTouchStart={(e) => { if (e.touches.length === 2) pellizco.current = { d: distancia(e), z: zoom } }}
-        onTouchMove={(e) => {
-          if (e.touches.length !== 2 || !pellizco.current) return
-          aplicar(pellizco.current.z * (distancia(e) / pellizco.current.d))
-        }}
-        onTouchEnd={(e) => { if (e.touches.length < 2) pellizco.current = null }}
-      >
-        <div style={{ width: `calc(${ancho} * ${zoom})` }}>{children}</div>
-      </div>
-      <p className="hint" style={{ margin: '6px 0 0' }}>Pellizca con dos dedos o usa − / + para hacer zoom; arrastra con un dedo para moverte.</p>
+      <div className="hidro-plano">{children}</div>
+      <p className="hint" style={{ margin: '6px 0 0' }}>
+        🔍 Pellizca con dos dedos para acercar, como en una foto, y arrastra para recorrer todo el
+        plano. Para alejar, pellizca hacia adentro.
+      </p>
     </>
   )
 }
 
 export default function Hidrolatina() {
+  useZoomNativo()
   const [rack, setRack] = useState(1)
   const [lado, setLado] = useState<Lado>('descarga')
   const [pincel, setPincel] = useState<ColorManifold>('blanco')
@@ -216,9 +193,9 @@ export default function Hidrolatina() {
             <b>MANIFOLDS · LADO DESCARGA</b>
             <span>RACK {rack}</span>
           </div>
-          <ZoomPlano ancho="100%">
+          <PlanoLibre>
             <PlanoManifolds estado={estadoManifold} onTocar={tocarManifold} />
-          </ZoomPlano>
+          </PlanoLibre>
           {barraDeshacer}
           <p className="hint">
             Los manifolds sin marcar van con borde punteado. ¿Te equivocaste? Tócalo de
@@ -252,8 +229,7 @@ export default function Hidrolatina() {
             <b>VASIJAS · CANASTILLO</b>
             <span>RACK {rack} · LADO ALIMENTACIÓN</span>
           </div>
-          {/* sin zoom ya es más ancho que la pantalla, para tocar con guantes */}
-          <ZoomPlano key={vista} ancho={vista === 'todo' ? 'max(100%, 1150px)' : 'max(100%, 560px)'}>
+          <PlanoLibre key={vista}>
               <PlanoRack
                 modo="fugas"
                 vista={vista}
@@ -263,7 +239,7 @@ export default function Hidrolatina() {
                 colores={colores}
                 onVasija={tocarVasija}
               />
-          </ZoomPlano>
+          </PlanoLibre>
           {barraDeshacer}
           <p className="hint">
             <b style={{ color: COLOR_AISLADA.color }}>Azul</b>: vasija aislada.{' '}

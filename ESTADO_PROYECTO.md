@@ -1415,3 +1415,22 @@ final; «lo que ya se escribió no se pueda borrar, así nos queda como un regis
 - Proyectos MIP: comentarios con lo más nuevo arriba y el cuadro para comentar
   antes de la lista. `cuandoComentario` rellena con cero (07-12, no 7-12).
 Prueba simulada: `node screenshot_bitacora.mjs`.
+
+## 50. Borrar un avance + zoom nativo en el levantamiento (07-12-2026)
+- Brayan: «sí me gustaría que se pueda borrar, cosa de que si me equivoco lo
+  elimino». Cada avance con fecha de la «Información» tiene 🗑 con «¿Borrar este
+  avance? Sí/No». `sql/36_borrar_avance.sql` (YA aplicada): RPC
+  `borrar_avance(p_tabla, p_id, p_bloque)` saca SOLO un bloque «DD-MM HH:MM — …»
+  completo (pone `app.editar_nota='si'` local para pasar el trigger de la 35).
+  El texto antiguo, sin fecha, sigue sin poder borrarse. `sellar` junta las
+  líneas en blanco del avance para que cada avance sea un solo bloque.
+- Levantamiento racks: «el zoom solamente me agranda una parte y no me deja
+  navegar libre». Fuera el zoom propio (caja con −/+ y barras); ahora se usa el
+  ZOOM NATIVO del celular: `useZoomNativo()` cambia el meta viewport a
+  `user-scalable=yes, maximum-scale=8` mientras la pantalla está abierta y lo
+  devuelve a `no` al salir; `index.html` lo abre con zoom desde el inicio si se
+  entra por `#levantamiento`. El plano calza en la pantalla (`.hidro-plano`,
+  `touch-action: manipulation` = pellizco y arrastre sí, doble toque no).
+  ⚠️ No se pudo simular un pellizco real en la prueba (Chromium headless no hace
+  zoom ni en una página de ejemplo): confirmar en el celular.
+Pruebas: `node screenshot_hidrolatina.mjs`, `node screenshot_zoom_levantamiento.mjs`.

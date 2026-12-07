@@ -12,7 +12,7 @@ import {
   type Campo, type ItemSeccion, type Seccion,
 } from './secciones'
 import TextoEditable from './TextoEditable'
-import Bitacora from './Bitacora'
+import Bitacora, { borrarAvance } from './Bitacora'
 
 export default function FichaItem({
   seccion, item, subtareas, onCambio, onCerrar,
@@ -143,7 +143,10 @@ export default function FichaItem({
         />
 
         <label className="lab">Información</label>
-        <Bitacora nota={item.nota} onGuardar={(n) => guardar({ nota: n })} />
+        <Bitacora
+          nota={item.nota} onGuardar={(n) => guardar({ nota: n })}
+          onBorrar={async (b) => { await borrarAvance('plan_seccion_items', item.id, b); await onCambio() }}
+        />
 
         <h3 className="sec">Archivos</h3>
         {error && <p className="memb-aviso">{error}</p>}
