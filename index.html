@@ -5,13 +5,21 @@
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <script>
+      // Levantamiento racks (07-12): quien entra por el link puede hacer zoom
+      // con los dedos desde que abre la página. El resto de la app, sin zoom.
+      if (/^#(levantamiento|hidrolatina)\b/.test(location.hash)) {
+        document.querySelector('meta[name="viewport"]').content =
+          'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=8.0, user-scalable=yes, viewport-fit=cover'
+      }
+    </script>
     <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>App United · Planta Desaladora</title>
-    <script type="module" crossorigin src="./assets/index-D6xdQDnw.js"></script>
+    <script type="module" crossorigin src="./assets/index-C1fX38SR.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BHe-jwch.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DnncdiwS.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-IrzY5W6w.css">
   <link rel="manifest" href="./manifest.webmanifest"></head>
   <body>
     <div id="root"></div>
