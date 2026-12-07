@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Archivos from './Archivos'
 import TextoEditable from './TextoEditable'
+import { useBorrador } from './borrador'
 import { quienSoy } from './identidad'
 import { uuid } from './util'
 import {
@@ -18,14 +19,14 @@ export default function PanelProyectos() {
   const [elegido, setElegido] = useState<string>('')
   const [tareas, setTareas] = useState<Tarea[]>([])
   const [error, setError] = useState('')
-  const [nueva, setNueva] = useState('')
+  const [nueva, setNueva] = useBorrador('proyecto-nueva:' + elegido)
   const [abierta, setAbierta] = useState<string | null>(null)
-  const [nuevaSub, setNuevaSub] = useState('')
+  const [nuevaSub, setNuevaSub] = useBorrador('proyecto-sub:' + (abierta ?? ''))
   const [editandoNombre, setEditandoNombre] = useState(false)
   const [confirmaBorrar, setConfirmaBorrar] = useState(false)
   const [nuevaSeccion, setNuevaSeccion] = useState<string | null>(null)
   const [comentarios, setComentarios] = useState<Comentario[]>([])
-  const [nuevoComentario, setNuevoComentario] = useState('')
+  const [nuevoComentario, setNuevoComentario] = useBorrador('comentario:proyecto:' + (abierta ?? ''))
 
   const cargarTareas = useCallback(async (proyecto: string) => {
     try {
@@ -165,7 +166,7 @@ export default function PanelProyectos() {
       <button className="plan-check" onClick={() => tachar(t)} title="Completada">
         {t.estado === 'completada' ? '✓' : ''}
       </button>
-      <span className="plan-cuerpo" onClick={() => { setAbierta(abierta === t.id ? null : t.id); setNuevoComentario('') }}>
+      <span className="plan-cuerpo" onClick={() => setAbierta(abierta === t.id ? null : t.id)}>
         <b>{t.titulo}</b>
         {(t.desde || t.hasta || t.seguimiento) && (
           <small>

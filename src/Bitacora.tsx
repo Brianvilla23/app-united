@@ -14,6 +14,7 @@
 import { useState } from 'react'
 import { supabase } from './supabase'
 import { cuandoComentario } from './comentarios'
+import { useBorrador } from './borrador'
 
 /** Un avance ocupa un solo bloque: sin líneas en blanco adentro, para poder
     separarlo después de los demás (van separados por una línea en blanco). */
@@ -40,13 +41,15 @@ export async function borrarAvance(
   if (error) throw new Error(error.message)
 }
 
-export default function Bitacora({ nota, onGuardar, onBorrar }: {
+export default function Bitacora({ clave, nota, onGuardar, onBorrar }: {
+  /** Para recordar lo que se estaba escribiendo si se sale sin agregarlo. */
+  clave: string
   nota: string
   onGuardar: (nueva: string) => Promise<void> | void
   /** Saca un avance con fecha (el bloque entero, tal como está en `nota`). */
   onBorrar: (bloque: string) => Promise<void>
 }) {
-  const [nuevo, setNuevo] = useState('')
+  const [nuevo, setNuevo] = useBorrador('avance:' + clave)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
   const [porBorrar, setPorBorrar] = useState<number | null>(null)

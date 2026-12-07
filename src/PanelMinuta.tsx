@@ -20,6 +20,7 @@ import {
   type Amenaza,
 } from './amenazas'
 import FichaTarea from './FichaTarea'
+import { useBorrador } from './borrador'
 import { useModal } from './useModal'
 
 const hoy = () => hoyISO()
@@ -34,12 +35,12 @@ export default function PanelMinuta() {
   const [tareas, setTareas] = useState<TareaMinuta[]>([])
   const [proyectos, setProyectos] = useState<Proyecto[]>([])
   const [pendientesProyecto, setPendientesProyecto] = useState<{ proyecto: string; tarea: Tarea }[]>([])
-  const [nueva, setNueva] = useState('')
+  const [nueva, setNueva] = useBorrador('minuta-nueva')
   const [proyectoNueva, setProyectoNueva] = useState('')
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
   const [abierta, abrirFicha, cerrarFicha] = useModal<string>()
-  const [nuevaObs, setNuevaObs] = useState('')
+  const [nuevaObs, setNuevaObs] = useBorrador('minuta-observacion')
   const [entregas, setEntregas] = useState<EntregaPlan[]>([])
   /** El cierre de semana pide quién recibe antes de hacer nada. */
   const [cerrando, setCerrando] = useState<{ recibe: string } | null>(null)

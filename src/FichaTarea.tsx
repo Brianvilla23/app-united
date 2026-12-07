@@ -17,6 +17,7 @@ import {
 import type { Proyecto } from './planDatos'
 import TextoEditable from './TextoEditable'
 import Bitacora, { borrarAvance } from './Bitacora'
+import { useBorrador } from './borrador'
 
 function siguienteEstado(e: EstadoMinuta): EstadoMinuta {
   return e === 'pendiente' ? 'en_curso' : e === 'en_curso' ? 'lista' : 'pendiente'
@@ -35,7 +36,7 @@ export default function FichaTarea({
   const [adjuntos, setAdjuntos] = useState<Adjunto[]>([])
   const [subiendo, setSubiendo] = useState(false)
   const [error, setError] = useState('')
-  const [nuevaSub, setNuevaSub] = useState('')
+  const [nuevaSub, setNuevaSub] = useBorrador('sub:minuta:' + tarea.id)
 
   const cargarAdjuntos = useCallback(async () => {
     try { setAdjuntos(await traerAdjuntos('minuta', tarea.id)) } catch (e) {
@@ -137,7 +138,7 @@ export default function FichaTarea({
 
         <label className="lab">Información</label>
         <Bitacora
-          nota={tarea.nota} onGuardar={(n) => guardar({ nota: n })}
+          clave={'minuta:' + tarea.id} nota={tarea.nota} onGuardar={(n) => guardar({ nota: n })}
           onBorrar={async (b) => { await borrarAvance('minuta_tareas', tarea.id, b); await onCambio() }}
         />
 

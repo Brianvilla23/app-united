@@ -13,6 +13,7 @@ import {
 } from './secciones'
 import TextoEditable from './TextoEditable'
 import Bitacora, { borrarAvance } from './Bitacora'
+import { useBorrador } from './borrador'
 
 export default function FichaItem({
   seccion, item, subtareas, onCambio, onCerrar,
@@ -26,7 +27,7 @@ export default function FichaItem({
   const [adjuntos, setAdjuntos] = useState<Adjunto[]>([])
   const [subiendo, setSubiendo] = useState(false)
   const [error, setError] = useState('')
-  const [nuevaSub, setNuevaSub] = useState('')
+  const [nuevaSub, setNuevaSub] = useBorrador('sub:item:' + item.id)
 
   const cargarAdjuntos = useCallback(async () => {
     try { setAdjuntos(await traerAdjuntos('seccion', item.id)) } catch (e) {
@@ -144,7 +145,7 @@ export default function FichaItem({
 
         <label className="lab">Información</label>
         <Bitacora
-          nota={item.nota} onGuardar={(n) => guardar({ nota: n })}
+          clave={'item:' + item.id} nota={item.nota} onGuardar={(n) => guardar({ nota: n })}
           onBorrar={async (b) => { await borrarAvance('plan_seccion_items', item.id, b); await onCambio() }}
         />
 

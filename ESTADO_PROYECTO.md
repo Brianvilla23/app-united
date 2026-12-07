@@ -1434,3 +1434,14 @@ Prueba simulada: `node screenshot_bitacora.mjs`.
   ⚠️ No se pudo simular un pellizco real en la prueba (Chromium headless no hace
   zoom ni en una página de ejemplo): confirmar en el celular.
 Pruebas: `node screenshot_hidrolatina.mjs`, `node screenshot_zoom_levantamiento.mjs`.
+
+## 51. Borradores que no se pierden + sin leyenda del zoom (07-12-2026)
+- Brayan: «al escribir en las observaciones me salgo y se elimina lo escrito;
+  debería mantenerse como en WhatsApp». `src/borrador.ts` → `useBorrador(clave)`:
+  como useState('') pero guardado en localStorage (`united_borrador:<clave>`)
+  hasta que se envía (poner '' lo borra). Aplicado a: avance de la Información
+  (Minuta y secciones, por actividad), subtarea nueva (por actividad), tarea y
+  observación nueva de la Minuta, actividad/subtarea/comentario de Proyectos MIP
+  (por pestaña o actividad) y actividad nueva de las secciones.
+- Levantamiento: se quitó la leyenda «Pellizca con dos dedos…» (Brayan).
+Prueba: `node screenshot_bitacora.mjs` (escribe, sale, vuelve y recarga).

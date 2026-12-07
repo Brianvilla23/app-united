@@ -8,6 +8,7 @@ import {
   borrarItem, cambiarItem, guardarItem, tituloItem, traerItems, type Campo, type ItemSeccion, type Seccion,
 } from './secciones'
 import FichaItem from './FichaItem'
+import { useBorrador } from './borrador'
 import { useModal } from './useModal'
 
 const vacio = (campos: Campo[]): Record<string, string | number | boolean> =>
@@ -17,7 +18,7 @@ export default function PanelSeccion({ seccion }: { seccion: Seccion }) {
   const [items, setItems] = useState<ItemSeccion[]>([])
   const [error, setError] = useState('')
   const [nuevo, setNuevo] = useState<Record<string, string | number | boolean>>(vacio(seccion.campos))
-  const [texto, setTexto] = useState('')
+  const [texto, setTexto] = useBorrador('seccion-nueva:' + seccion.id)
   const [abierta, abrirFicha, cerrarFicha] = useModal<string>()
 
   /** Las de primer nivel; las subtareas cuelgan de su ficha. */
