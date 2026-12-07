@@ -109,7 +109,8 @@ export default function FichaItem({
   }
 
   return (
-    <div className="modal-overlay" onClick={onCerrar}>
+    // tocar afuera NO cierra (07-12, Brayan: «muy sensible la salida»): se cierra con ✕ o con atrás
+    <div className="modal-overlay">
       <div className="modal ancho" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <b>{seccion.nombre}</b>

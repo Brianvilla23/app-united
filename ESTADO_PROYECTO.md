@@ -1445,3 +1445,6 @@ Pruebas: `node screenshot_hidrolatina.mjs`, `node screenshot_zoom_levantamiento.
   (por pestaña o actividad) y actividad nueva de las secciones.
 - Levantamiento: se quitó la leyenda «Pellizca con dos dedos…» (Brayan).
 Prueba: `node screenshot_bitacora.mjs` (escribe, sale, vuelve y recarga).
+- Fichas de la Minuta, de las secciones y «Nueva sección»: tocar AFUERA ya no las
+  cierra (Brayan: «muy sensible la salida»); se cierran con ✕ o con atrás.
+  `TextoEditable`: si se borra todo el texto no sale del modo edición.

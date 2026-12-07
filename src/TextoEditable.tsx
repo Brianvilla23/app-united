@@ -17,7 +17,8 @@ export default function TextoEditable({
   const abrir = () => { setValor(texto); setEditando(true) }
   const guardar = async () => {
     const t = valor.trim()
-    if (!t || t === texto) { setEditando(false); return }
+    if (!t) return // vacío: sigue editando, no se sale ni se pierde nada
+    if (t === texto) { setEditando(false); return }
     setGuardando(true)
     try { await onGuardar(t); setEditando(false) } finally { setGuardando(false) }
   }

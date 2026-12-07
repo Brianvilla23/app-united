@@ -83,6 +83,8 @@ if (await page.locator('input[type=password]').count()) {
 await page.locator('.menu-card', { hasText: 'Minuta' }).click(); await page.waitForTimeout(900)
 await page.locator('.plan-cuerpo', { hasText: 'Cambio de puertas' }).click(); await page.waitForTimeout(500)
 console.log('Borrador tras recargar la app:', await page.locator('.bitacora-nuevo textarea').inputValue())
+await page.mouse.click(20, 120); await page.waitForTimeout(400)
+console.log('¿Sigue abierta tras tocar afuera?', await page.locator('.modal').count() > 0)
 console.log('¿Historial editable?', await page.locator('.modal .bitacora-registro textarea').count() > 0)
 await page.locator('.bitacora-nuevo textarea').fill('Francisco confirma entrega de vástagos para el miércoles')
 await page.getByRole('button', { name: 'Agregar avance' }).click()
