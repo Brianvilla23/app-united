@@ -52,15 +52,8 @@ function useZoomNativo() {
 }
 
 function PlanoLibre({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <div className="hidro-plano">{children}</div>
-      <p className="hint" style={{ margin: '6px 0 0' }}>
-        🔍 Pellizca con dos dedos para acercar, como en una foto, y arrastra para recorrer todo el
-        plano. Para alejar, pellizca hacia adentro.
-      </p>
-    </>
-  )
+  // sin leyenda: el pellizco se entiende solo (Brayan, 07-12)
+  return <div className="hidro-plano">{children}</div>
 }
 
 export default function Hidrolatina() {
