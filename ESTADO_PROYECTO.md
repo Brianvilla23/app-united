@@ -1448,3 +1448,8 @@ Prueba: `node screenshot_bitacora.mjs` (escribe, sale, vuelve y recarga).
 - Fichas de la Minuta, de las secciones y «Nueva sección»: tocar AFUERA ya no las
   cierra (Brayan: «muy sensible la salida»); se cierran con ✕ o con atrás.
   `TextoEditable`: si se borra todo el texto no sale del modo edición.
+- Atrás del teléfono mientras se escribe (Brayan: en la Minuta, al borrar el
+  título «se sale de inmediato» — la tecla de borrar está en el borde y un roce
+  cuenta como gesto de atrás): `alVolverAtras()` en `navegacion.ts`. Si hay un
+  cuadro de texto activo, el primer atrás solo lo suelta y baja el teclado (se
+  vuelve a empujar la capa); el siguiente cierra. La ✕ (`volver()`) cierra siempre.

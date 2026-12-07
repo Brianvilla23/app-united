@@ -25,9 +25,40 @@ export function cerrarCapaDeArriba(): boolean {
   return true
 }
 
+/** El «atrás» lo pidió un botón de la app (la ✕), no el gesto del teléfono. */
+let porBoton = false
+
 /** Volver desde un botón de la app. Va por el historial a propósito. */
 export function volver(): void {
+  porBoton = true
   window.history.back()
+}
+
+/** ¿Se está escribiendo en un cuadro de texto? */
+function escribiendo(): HTMLElement | null {
+  const el = document.activeElement as HTMLElement | null
+  if (!el) return null
+  const tag = el.tagName
+  const esTexto = tag === 'TEXTAREA' || el.isContentEditable
+    || (tag === 'INPUT' && !['button', 'checkbox', 'radio', 'file', 'submit', 'range', 'color'].includes((el as HTMLInputElement).type))
+  return esTexto ? el : null
+}
+
+/** El «atrás» del teléfono (07-12, Brayan: en la Minuta, al borrar el título
+    «se sale de inmediato»). La tecla de borrar está en el borde de la
+    pantalla y un roce cuenta como el gesto de atrás, que cerraba la ficha con
+    lo que se estaba escribiendo. Ahora, si se está escribiendo, ese primer
+    «atrás» solo guarda el cuadro y baja el teclado; el siguiente sí cierra.
+    La ✕ de la app cierra siempre. */
+export function alVolverAtras(): void {
+  const el = porBoton ? null : escribiendo()
+  porBoton = false
+  if (el && capas.length > 0) {
+    window.history.pushState({ capas: capas.length }, '')
+    el.blur()
+    return
+  }
+  cerrarCapaDeArriba()
 }
 
 export function cuantasCapas(): number {

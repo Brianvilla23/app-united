@@ -7,7 +7,7 @@ import {
   ModoContexto, NOMBRE_MODO, guardarModo, modoGuardado, type ModoUso,
 } from './permisos'
 import { RACKS_OUTAGE, RACK_INICIAL, RackContexto, esP0, nombreRack, useCierres } from './rackOutage'
-import { cerrarCapaDeArriba, empujarCapa, volver } from './navegacion'
+import { alVolverAtras, empujarCapa, volver } from './navegacion'
 import AvisoForm from './AvisoForm'
 import AndamioForm from './AndamioForm'
 import Guardados from './Guardados'
@@ -244,9 +244,8 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    const alVolver = () => { cerrarCapaDeArriba() }
-    window.addEventListener('popstate', alVolver)
-    return () => window.removeEventListener('popstate', alVolver)
+    window.addEventListener('popstate', alVolverAtras)
+    return () => window.removeEventListener('popstate', alVolverAtras)
   }, [])
   const [yo, setYo] = useState(quienSoy())
   const [modo, setModo] = useState<ModoUso>(modoGuardado())
