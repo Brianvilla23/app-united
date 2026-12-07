@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { quienSoy } from './identidad'
 import { uuid } from './util'
 import {
-  borrarItem, guardarItem, tituloItem, traerItems, type Campo, type ItemSeccion, type Seccion,
+  borrarItem, cambiarItem, guardarItem, tituloItem, traerItems, type Campo, type ItemSeccion, type Seccion,
 } from './secciones'
 import FichaItem from './FichaItem'
 import { useModal } from './useModal'
@@ -44,8 +44,9 @@ export default function PanelSeccion({ seccion }: { seccion: Seccion }) {
     await cargar()
   }
 
-  const cambiar = async (i: ItemSeccion, cambio: Partial<ItemSeccion>) => {
-    await guardarItem({ ...i, ...cambio }, quienSoy())
+  // solo los campos que cambian: así no se pisa la información con una copia vieja
+  const cambiar = async (i: ItemSeccion, cambio: Parameters<typeof cambiarItem>[1]) => {
+    await cambiarItem(i.id, cambio, quienSoy())
     await cargar()
   }
 

@@ -16,6 +16,7 @@ import {
 } from './adjuntos'
 import type { Proyecto } from './planDatos'
 import TextoEditable from './TextoEditable'
+import Bitacora from './Bitacora'
 
 function siguienteEstado(e: EstadoMinuta): EstadoMinuta {
   return e === 'pendiente' ? 'en_curso' : e === 'en_curso' ? 'lista' : 'pendiente'
@@ -135,11 +136,7 @@ export default function FichaTarea({
         />
 
         <label className="lab">Información</label>
-        <textarea
-          rows={4} defaultValue={tarea.nota}
-          placeholder="Todo lo que haya que saber: acuerdos, números de OT, qué se respondió"
-          onBlur={(e) => { if (e.target.value !== tarea.nota) void guardar({ nota: e.target.value }) }}
-        />
+        <Bitacora nota={tarea.nota} onGuardar={(n) => guardar({ nota: n })} />
 
         <h3 className="sec">Archivos</h3>
         {error && <p className="memb-aviso">{error}</p>}

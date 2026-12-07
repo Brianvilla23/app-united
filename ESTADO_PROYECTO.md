@@ -1397,3 +1397,21 @@ agregar imágenes y trabajos pendientes, materiales necesarios por cada sala» +
   adjuntos con ambito `sala` / `sala_trabajo`).
 - Borrar sala = `activa=false` (queda guardada). Borrar trabajo = real, con confirmación.
 Prueba simulada: `node screenshot_salas.mjs`.
+
+## 49. «Información» como registro: fecha y hora solas, lo nuevo arriba (07-12-2026)
+Brayan: siempre escribía a mano la fecha de cada avance y lo nuevo quedaba al
+final; «lo que ya se escribió no se pueda borrar, así nos queda como un registro».
+- `src/Bitacora.tsx` reemplaza el cuadro «Información» en la ficha de la Minuta
+  (`FichaTarea`) y de las secciones creadas (`FichaItem`): cuadro «Agregar avance»
+  → se antepone «DD-MM HH:MM — texto» (hora de Chile) al campo `nota`. El
+  historial se muestra SOLO LECTURA (fechas en rojo).
+- `sql/35_informacion_solo_suma.sql`: trigger `nota_solo_suma` en `minuta_tareas`
+  y `plan_seccion_items`: rechaza un cambio a `nota` que no contenga entero el
+  texto anterior. Para corregir a mano (con OK de Brayan):
+  `set local app.editar_nota = 'si';` en la misma transacción.
+- PanelMinuta y PanelSeccion cambian el estado con UPDATE parcial
+  (`cambiarCampos`/`cambiarItem`), no con la fila entera (podía pisar la nota).
+- `juntarEn` (traer lo pendiente) suma la información vieja DEBAJO.
+- Proyectos MIP: comentarios con lo más nuevo arriba y el cuadro para comentar
+  antes de la lista. `cuandoComentario` rellena con cero (07-12, no 7-12).
+Prueba simulada: `node screenshot_bitacora.mjs`.

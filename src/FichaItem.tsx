@@ -12,6 +12,7 @@ import {
   type Campo, type ItemSeccion, type Seccion,
 } from './secciones'
 import TextoEditable from './TextoEditable'
+import Bitacora from './Bitacora'
 
 export default function FichaItem({
   seccion, item, subtareas, onCambio, onCerrar,
@@ -142,11 +143,7 @@ export default function FichaItem({
         />
 
         <label className="lab">Información</label>
-        <textarea
-          rows={4} defaultValue={item.nota}
-          placeholder="Todo lo que haya que saber: acuerdos, números de OT, qué se respondió"
-          onBlur={(e) => { if (e.target.value !== item.nota) void guardar({ nota: e.target.value }) }}
-        />
+        <Bitacora nota={item.nota} onGuardar={(n) => guardar({ nota: n })} />
 
         <h3 className="sec">Archivos</h3>
         {error && <p className="memb-aviso">{error}</p>}

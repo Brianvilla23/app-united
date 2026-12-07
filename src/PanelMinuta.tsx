@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { quienSoy } from './identidad'
 import { uuid, hoyISO } from './util'
 import {
-  ESTADOS_MINUTA, arrastrarPendientes, borrarTarea, cerrarSemana, esSemanaDeHoy, guardarTarea,
+  ESTADOS_MINUTA, arrastrarPendientes, borrarTarea, cambiarCampos, cerrarSemana, esSemanaDeHoy, guardarTarea,
   martesDe, resumir, rotuloSemana, sumarDias, traerMinuta,
   type EstadoMinuta, type TareaMinuta,
 } from './minuta'
@@ -139,8 +139,10 @@ export default function PanelMinuta() {
     }
   }
 
-  const cambiar = async (t: TareaMinuta, cambio: Partial<TareaMinuta>) => {
-    await guardarTarea({ ...t, ...cambio }, quienSoy())
+  // solo los campos que cambian: mandar la tarea entera podía pisar la
+  // información con una copia vieja (y la base ya no deja borrarla)
+  const cambiar = async (t: TareaMinuta, cambio: Parameters<typeof cambiarCampos>[1]) => {
+    await cambiarCampos(t.id, cambio, quienSoy())
     await cargar(inicio)
   }
 

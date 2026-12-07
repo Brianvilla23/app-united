@@ -54,6 +54,6 @@ export function cuandoComentario(iso: string): string {
   const p = new Intl.DateTimeFormat('es-CL', {
     timeZone: 'America/Santiago', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
   }).formatToParts(d)
-  const v = (t: string) => p.find((x) => x.type === t)?.value ?? ''
+  const v = (t: string) => (p.find((x) => x.type === t)?.value ?? '').padStart(2, '0')
   return `${v('day')}-${v('month')} ${v('hour')}:${v('minute')}`
 }

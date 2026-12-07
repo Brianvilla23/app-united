@@ -177,10 +177,11 @@ async function juntarEn(origen: TareaMinuta, destino: TareaMinuta, quien: string
     .update({ objeto_id: destino.id }).eq('ambito', 'minuta').eq('objeto_id', origen.id)
   if (e2) throw new Error(e2.message)
   // la información no se pisa: si la vieja dice algo que la nueva no, se suma
+  // DEBAJO (lo más nuevo arriba; la base exige que lo ya escrito siga entero)
   const vieja = origen.nota.trim()
-  const nueva = destino.nota.trim()
+  const nueva = destino.nota
   if (vieja && !nueva.includes(vieja)) {
-    await cambiarCampos(destino.id, { nota: nueva ? `${nueva}
+    await cambiarCampos(destino.id, { nota: nueva.trim() ? `${nueva}
 
 ${vieja}` : vieja }, quien)
   }

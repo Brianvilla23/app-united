@@ -204,20 +204,7 @@ export default function PanelProyectos() {
         placeholder="Dónde va, qué falta, quién responde"
         onBlur={(e) => { if ((t.seguimiento ?? '') !== e.target.value) void cambiar(t, { seguimiento: e.target.value || null }) }}
       />
-      <label className="lab">Comentarios</label>
-      {deTarea(t.id).length > 0 && (
-        <ul className="comentarios">
-          {deTarea(t.id).map((c) => (
-            <li key={c.id}>
-              <div>
-                <p>{c.texto}</p>
-                <small>{c.autor}{c.autor && c.creadoEn ? ' · ' : ''}{cuandoComentario(c.creadoEn)}</small>
-              </div>
-              <button className="memb-x" title="Borrar el comentario" onClick={() => void quitarComentario(c.id)}>✕</button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <label className="lab">Comentarios <small className="hint">(lo más nuevo arriba)</small></label>
       <div className="plan-nueva">
         <input
           value={nuevoComentario}
@@ -229,6 +216,19 @@ export default function PanelProyectos() {
           Comentar
         </button>
       </div>
+      {deTarea(t.id).length > 0 && (
+        <ul className="comentarios">
+          {[...deTarea(t.id)].reverse().map((c) => (
+            <li key={c.id}>
+              <div>
+                <p>{c.texto}</p>
+                <small>{cuandoComentario(c.creadoEn)}{c.autor && c.creadoEn ? ' · ' : ''}{c.autor}</small>
+              </div>
+              <button className="memb-x" title="Borrar el comentario" onClick={() => void quitarComentario(c.id)}>✕</button>
+            </li>
+          ))}
+        </ul>
+      )}
       <label className="lab">Archivos</label>
       <Archivos ambito="proyecto" objetoId={t.id} />
     </li>
