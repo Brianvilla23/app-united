@@ -17,7 +17,7 @@ import { uuid } from './util'
 import { enlaceAdjunto, subirAdjunto, traerAdjuntos } from './adjuntos'
 
 const BUCKET = 'planta0'
-const ARCHIVOS = { '2d': 'bicapas.html', '3d': 'bicapa3d.html' } as const
+const ARCHIVOS = { '2d': 'bicapas.html', '3d': 'bicapa3d.html', '3d2': 'bicapa3d_e2.html' } as const
 type Pantalla = keyof typeof ARCHIVOS
 
 export interface EventoValvula {
@@ -71,8 +71,8 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
 
   const cargar = useCallback(async () => {
     setEstado('cargando')
-    const [a, b] = await Promise.all([bajarPagina('2d'), bajarPagina('3d')])
-    setUrls((viejas) => { Object.values(viejas).forEach((u) => u && URL.revokeObjectURL(u)); return { '2d': a ?? undefined, '3d': b ?? undefined } })
+    const [a, b, c] = await Promise.all([bajarPagina('2d'), bajarPagina('3d'), bajarPagina('3d2')])
+    setUrls((viejas) => { Object.values(viejas).forEach((u) => u && URL.revokeObjectURL(u)); return { '2d': a ?? undefined, '3d': b ?? undefined, '3d2': c ?? undefined } })
     setEstado(a ? 'listo' : 'faltan')
   }, [])
   useEffect(() => { void cargar() }, [cargar])
@@ -86,7 +86,7 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
         const lista = await traerAdjuntos('planta0_valvula', `${bicapa}-${rom}`)
         return Promise.all(lista.filter((a) => a.tipo.startsWith('image/')).map((a) => enlaceAdjunto(a.ruta)))
       },
-      abrir3d: (n) => setPantalla({ p: '3d', n }),
+      abrir3d: (n) => setPantalla({ p: n >= 17 ? '3d2' : '3d', n }),
       volver: () => setPantalla({ p: '2d' }),
     }
     if (!soloVer) {
@@ -109,8 +109,8 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
     setCargandoArchivos('Subiendo…')
     try {
       for (const f of Array.from(lista)) {
-        const p: Pantalla | null = /3d/i.test(f.name) ? '3d' : /bicapas|planta0/i.test(f.name) ? '2d' : null
-        if (!p) throw new Error(`«${f.name}» no es una de las dos páginas (Prueba_Planta0_Bicapas.html y Bicapa_3D.html).`)
+        const p: Pantalla | null = /3d.*e2/i.test(f.name) ? '3d2' : /3d/i.test(f.name) ? '3d' : /bicapas|planta0/i.test(f.name) ? '2d' : null
+        if (!p) throw new Error(`«${f.name}» no es una de las pantallas (Prueba_Planta0_Bicapas.html, Bicapa_3D.html y Bicapa_3D_E2.html).`)
         await supabase.storage.from(BUCKET).remove([ARCHIVOS[p]])
         const { error } = await supabase.storage.from(BUCKET).upload(ARCHIVOS[p], f, { contentType: 'text/html', upsert: false, cacheControl: '60' })
         if (error) throw new Error(error.message)
@@ -121,7 +121,7 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
     }
   }
 
-  const src = pantalla.p === '3d' ? (urls['3d'] ? `${urls['3d']}#n=${pantalla.n ?? 10}` : undefined) : urls['2d']
+  const src = pantalla.p === '2d' ? urls['2d'] : (urls[pantalla.p] ? `${urls[pantalla.p]}#n=${pantalla.n ?? 10}` : undefined)
 
   return (
     <div className="planta0">
@@ -133,12 +133,12 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
         <div className="planta0-carga">
           <b>{estado === 'faltan' ? 'Falta cargar las pantallas de Bicapa Planta 0' : 'Reemplazar las pantallas'}</b>
           <p className="hint">
-            Son dos archivos que quedan en tu OneDrive: <b>Escritorio\Claude\App_United\Prueba_Planta0_Bicapas.html</b> y{' '}
-            <b>Escritorio\Claude\Planta0_Bicapas_3D\Bicapa_3D.html</b>. Quedan en el almacenamiento de la app (no en GitHub):
+            Son tres archivos que quedan en tu OneDrive: <b>Escritorio\Claude\App_United\Prueba_Planta0_Bicapas.html</b>,{' '}
+            <b>Escritorio\Claude\Planta0_Bicapas_3D\Bicapa_3D.html</b> y <b>Bicapa_3D_E2.html</b> (misma carpeta). Quedan en el almacenamiento de la app (no en GitHub):
             cualquiera con el link de Bicapa Planta 0 las ve; solo planificación las reemplaza.
           </p>
           <label className="btn primary">
-            Elegir los 2 archivos
+            Elegir los 3 archivos
             <input type="file" accept=".html,text/html" multiple hidden onChange={(e) => void subirPaginas(e.target.files)} />
           </label>
           {cargandoArchivos && <p className="hint">{cargandoArchivos}</p>}
@@ -148,7 +148,7 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
         <>
           <iframe ref={marco} key={pantalla.p} className="planta0-marco" src={src} title="Bicapa Planta 0" allow="fullscreen" />
           <div className="planta0-pie">
-            {pantalla.p === '3d' && <button className="btn sm" onClick={() => setPantalla({ p: '2d' })}>‹ Volver al esquema</button>}
+            {pantalla.p !== '2d' && <button className="btn sm" onClick={() => setPantalla({ p: '2d' })}>‹ Volver al esquema</button>}
             {!soloVer && <button className="btn sm ghost" onClick={() => setVerCarga(!verCarga)}>Actualizar pantallas</button>}
             {soloVer && <small className="hint">Para registrar un cambio o subir una foto, entra por Planificación.</small>}
           </div>

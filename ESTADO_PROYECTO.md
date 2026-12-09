@@ -1470,3 +1470,8 @@ Brayan: «súbelo al link de la app united y le pones bicapa planta 0». Secció
 Brayan: «que se pueda ver cualquier persona». Tarjeta en el menú principal y link propio `…/#bicapas` que abre sin sesión (`<PanelPlanta0 soloVer />`): se ve el satélite, los esquemas, las fichas, el seguimiento, las fotos y el 3D; registrar y subir fotos sigue siendo solo desde Planificación (la página oculta el formulario cuando `planta0Api.registrar` no existe).
 - sql/38: bucket `planta0` público para leer (las dos pantallas, fuera de GitHub; suben/borran solo editores de planificación) y lectura para `anon` de `planta0_valvula_eventos` y de las fotos `adjuntos` ambito `planta0_valvula`. Reemplaza lo de §52 de guardar las pantallas en `adjuntos/planta0/`.
 - Prueba: `node screenshot_planta0.mjs` ahora también abre `#bicapas` sin sesión.
+
+## 54. 3D de la etapa 2 y pantallas ya cargadas (09-12-2026)
+
+Brayan: «la etapa 2 aplica lo mismo que hicimos para la etapa 1». `build_bicapa.py -- --etapa 2` arma el bicapa 17–21 (misma disposición; 14" en alimentación, filtrada y flujómetro, 12" en vaciado y placa, VI con ACTAIR 50 c/reductor, códigos XV 03xx y la nota de la válvula II). `armar_visor.py` deja `Bicapa_3D.html` (E1) y `Bicapa_3D_E2.html` (E2); el panel abre `bicapa3d_e2.html` para los bicapas 17 al 21.
+- Las tres pantallas se cargaron al bucket `planta0` con una política temporal de subida para `anon` limitada a esos tres nombres, que se borró apenas terminó (`planta0_carga_temporal_abrir/cerrar`). El bucket las entrega como text/plain; el panel las convierte en página igual.
