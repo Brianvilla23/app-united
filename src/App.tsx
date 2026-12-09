@@ -276,7 +276,8 @@ export default function App() {
     setEditandoNombre(false)
   }
 
-  if (!yo || editandoNombre) {
+  // Bicapa Planta 0 es solo para mirar: no pide nombre (Brayan, 09-12: «que se pueda ver cualquier persona»)
+  if ((!yo || editandoNombre) && vista !== 'bicapas') {
     return (
       <div className="app">
         <header className="topbar">
