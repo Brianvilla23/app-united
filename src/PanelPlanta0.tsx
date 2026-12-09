@@ -36,6 +36,7 @@ interface Planta0Api {
   fotos: (bicapa: number, rom: string) => Promise<string[]>
   subirFoto?: (bicapa: number, rom: string, archivo: File) => Promise<void>
   abrir3d: (bicapa: number) => void
+  precargar3d?: (bicapa: number) => void
   volver: () => void
 }
 declare global { interface Window { planta0Api?: Planta0Api } }
@@ -67,7 +68,12 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
   const [pantalla, setPantalla] = useState<{ p: Pantalla; n?: number }>({ p: '2d' })
   const [cargandoArchivos, setCargandoArchivos] = useState('')
   const [verCarga, setVerCarga] = useState(false)
-  const marco = useRef<HTMLIFrameElement>(null)
+  // El 3D de la etapa se carga ESCONDIDO apenas se abre un bicapa en el esquema: al tocar
+  // «Ver en 3D» aparece al instante (Brayan, 09-12: «tiene que ser al instante»). El 2D nunca
+  // se desmonta, así al volver queda donde estaba.
+  const [etapa3d, setEtapa3d] = useState<'3d' | '3d2' | null>(null)
+  const marco3d = useRef<HTMLIFrameElement>(null)
+  const pantalla3d = (n: number): '3d' | '3d2' => (n >= 17 ? '3d2' : '3d')
 
   const cargar = useCallback(async () => {
     setEstado('cargando')
@@ -86,7 +92,8 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
         const lista = await traerAdjuntos('planta0_valvula', `${bicapa}-${rom}`)
         return Promise.all(lista.filter((a) => a.tipo.startsWith('image/')).map((a) => enlaceAdjunto(a.ruta)))
       },
-      abrir3d: (n) => setPantalla({ p: n >= 17 ? '3d2' : '3d', n }),
+      abrir3d: (n) => { setEtapa3d(pantalla3d(n)); setPantalla({ p: pantalla3d(n), n }) },
+      precargar3d: (n) => setEtapa3d(pantalla3d(n)),
       volver: () => setPantalla({ p: '2d' }),
     }
     if (!soloVer) {
@@ -121,7 +128,15 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
     }
   }
 
-  const src = pantalla.p === '2d' ? urls['2d'] : (urls[pantalla.p] ? `${urls[pantalla.p]}#n=${pantalla.n ?? 10}` : undefined)
+  const ver3d = pantalla.p !== '2d'
+  // el 3D escondido no dibuja (no gasta batería); al mostrarlo se le pasa el número del bicapa
+  useEffect(() => {
+    const w = marco3d.current?.contentWindow as (Window & { __pausa3d?: boolean }) | null | undefined
+    if (!w) return
+    w.__pausa3d = !ver3d
+    if (ver3d && pantalla.n) { try { w.location.hash = `n=${pantalla.n}` } catch { /* aún cargando */ } }
+  }, [ver3d, pantalla.n, etapa3d])
+  const src3d = etapa3d && urls[etapa3d] ? `${urls[etapa3d]}#n=${pantalla.n ?? (etapa3d === '3d2' ? 17 : 10)}` : undefined
 
   return (
     <div className="planta0">
@@ -144,11 +159,18 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
           {cargandoArchivos && <p className="hint">{cargandoArchivos}</p>}
         </div>
       )}
-      {estado === 'listo' && src && (
+      {estado === 'listo' && urls['2d'] && (
         <>
-          <iframe ref={marco} key={pantalla.p} className="planta0-marco" src={src} title="Bicapa Planta 0" allow="fullscreen" />
+          <div className="planta0-capas">
+            <iframe className={'planta0-marco' + (ver3d ? ' atras' : '')} src={urls['2d']} title="Bicapa Planta 0" allow="fullscreen" />
+            {src3d && (
+              <iframe ref={marco3d} key={etapa3d} className={'planta0-marco planta0-3d' + (ver3d ? '' : ' escondido')} src={src3d}
+                title="Bicapa Planta 0 en 3D" allow="fullscreen"
+                onLoad={(e) => { const w = e.currentTarget.contentWindow as (Window & { __pausa3d?: boolean }) | null; if (w) w.__pausa3d = !ver3d }} />
+            )}
+          </div>
           <div className="planta0-pie">
-            {pantalla.p !== '2d' && <button className="btn sm" onClick={() => setPantalla({ p: '2d' })}>‹ Volver al esquema</button>}
+            {ver3d && <button className="btn sm" onClick={() => setPantalla({ p: '2d' })}>‹ Volver al esquema</button>}
             {!soloVer && <button className="btn sm ghost" onClick={() => setVerCarga(!verCarga)}>Actualizar pantallas</button>}
             {soloVer && <small className="hint">Para registrar un cambio o subir una foto, entra por Planificación.</small>}
           </div>

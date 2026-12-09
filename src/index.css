@@ -896,3 +896,9 @@ textarea { resize: vertical; }
 .planta0-marco { display:block; width:100%; height:calc(100dvh - 150px); min-height:480px; border:1px solid #e2e8f0; border-radius:14px; background:#eef1f5; }
 .planta0-pie { display:flex; gap:8px; justify-content:space-between; margin-top:8px; }
 .planta0-carga { background:#fff; border:1.5px dashed #c00000; border-radius:14px; padding:14px; display:grid; gap:8px; margin:8px 0; }
+
+/* el 3D se precarga escondido encima del 2D; al mostrarlo aparece al instante */
+.planta0-capas { position:relative; }
+.planta0-3d { position:absolute; inset:0; }
+.planta0-3d.escondido { visibility:hidden; pointer-events:none; }
+.planta0-marco.atras { visibility:hidden; }

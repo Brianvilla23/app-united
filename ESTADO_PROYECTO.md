@@ -1475,3 +1475,8 @@ Brayan: «que se pueda ver cualquier persona». Tarjeta en el menú principal y 
 
 Brayan: «la etapa 2 aplica lo mismo que hicimos para la etapa 1». `build_bicapa.py -- --etapa 2` arma el bicapa 17–21 (misma disposición; 14" en alimentación, filtrada y flujómetro, 12" en vaciado y placa, VI con ACTAIR 50 c/reductor, códigos XV 03xx y la nota de la válvula II). `armar_visor.py` deja `Bicapa_3D.html` (E1) y `Bicapa_3D_E2.html` (E2); el panel abre `bicapa3d_e2.html` para los bicapas 17 al 21.
 - Las tres pantallas se cargaron al bucket `planta0` con una política temporal de subida para `anon` limitada a esos tres nombres, que se borró apenas terminó (`planta0_carga_temporal_abrir/cerrar`). El bucket las entrega como text/plain; el panel las convierte en página igual.
+
+## 55. 3D al instante y sin trabarse (09-12-2026)
+
+Brayan: «se quedó pegado al abrir el 3D … tiene que ser al instante». Causa: un comentario `//` dentro de una línea dejó sin cerrar el código del visor (error de sintaxis en todos los navegadores). Corregido y revisado con WebKit (motor del iPhone; `MOTOR=webkit node screenshot_planta0.mjs`).
+- Ahora el 2D nunca se desmonta y el 3D de la etapa se precarga escondido apenas se abre un bicapa (`planta0Api.precargar3d`); mientras no se ve no dibuja (`__pausa3d`). Al tocar «Ver en 3D» aparece al instante (Chromium 0,2 s; WebKit 1,1 s en máquina sin GPU) y al volver el esquema queda donde estaba. La misma página 3D sirve para todos los bicapas de la etapa (`#n=` con hashchange).
