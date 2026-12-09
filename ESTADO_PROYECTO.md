@@ -1453,3 +1453,14 @@ Prueba: `node screenshot_bitacora.mjs` (escribe, sale, vuelve y recarga).
   cuenta como gesto de atrás): `alVolverAtras()` en `navegacion.ts`. Si hay un
   cuadro de texto activo, el primer atrás solo lo suelta y baja el teclado (se
   vuelve a empujar la capa); el siguiente cierra. La ✕ (`volver()`) cierra siempre.
+
+## 52. Bicapa Planta 0 en Planificación (09-12-2026)
+
+Brayan: «súbelo al link de la app united y le pones bicapa planta 0». Sección fija `bicapas` (orden 36, 🛢️), solo editores de planificación.
+
+- `src/PanelPlanta0.tsx` abre en un marco dos páginas armadas fuera de la app: el recorrido 2D (satélite de Coloso → fila de bicapas 10–21 → esquema de la lámina con válvulas y cañerías → ficha) y el modelo 3D del bicapa de la etapa 1 (Blender → GLB → three.js).
+- **Privado a propósito:** el repositorio es público, así que las páginas (láminas, stock codes, imagen de la planta) NO van en `/public`: se guardan en el bucket privado `adjuntos` como `planta0/bicapas.html` y `planta0/bicapa3d.html`. Si faltan, el panel pide subirlas una vez (Brayan las elige desde su OneDrive: `Escritorio\Claude\App_United\Prueba_Planta0_Bicapas.html` y `Escritorio\Claude\Planta0_Bicapas_3D\Bicapa_3D.html`). «Actualizar pantallas» las reemplaza.
+- Las páginas guardan por `window.planta0Api`: seguimiento en `planta0_valvula_eventos` (sql/37, RLS `es_editor_plan`) y fotos en `adjuntos` con ambito `planta0_valvula` y objeto `<bicapa>-<válvula>`. Abiertas solas (fuera de la app) guardan en el equipo, como prueba.
+- Fuentes: prototipo 2D en el scratch de la sesión (`plantilla8.html` + `armar.py`); 3D en `OneDrive\Escritorio\Claude\Planta0_Bicapas_3D\` (`build_bicapa.py`, `visor_plantilla.html`, `armar_visor.py`).
+- Prueba con Supabase simulado: `node screenshot_planta0.mjs` (carga de pantallas, registro en la válvula I del bicapa 10, 3D).
+- Pendiente: medidas reales del estanque y fotos del cabezal; etapa 2 en 3D; reemplazar la foto cercana de Google Earth por una de dron o comprada.

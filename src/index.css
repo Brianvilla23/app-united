@@ -891,3 +891,8 @@ textarea { resize: vertical; }
 /* --- Levantamiento: zoom nativo del celular sobre el plano (07-12-2026) --- */
 .hidro-plano { touch-action: manipulation; border: 1px solid var(--border); border-radius: 12px; background: #fff; overflow: hidden; }
 .hidro-plano > svg, .hidro-plano svg:first-child { width: 100% !important; max-width: none !important; height: auto; display: block; }
+
+/* Bicapa Planta 0: las pantallas 2D y 3D en un marco que ocupa casi todo el alto */
+.planta0-marco { display:block; width:100%; height:calc(100dvh - 150px); min-height:480px; border:1px solid #e2e8f0; border-radius:14px; background:#eef1f5; }
+.planta0-pie { display:flex; gap:8px; justify-content:space-between; margin-top:8px; }
+.planta0-carga { background:#fff; border:1.5px dashed #c00000; border-radius:14px; padding:14px; display:grid; gap:8px; margin:8px 0; }

@@ -58,6 +58,7 @@ export const SECCIONES_BASE: Seccion[] = [
   { id: 'plan', nombre: 'Plan maestro', bajada: 'La planilla semanal con sus HH, día y noche', icono: '🗓️', tipo: 'fija', campos: [], orden: 20, activa: true },
   { id: 'proyectos', nombre: 'Proyectos', bajada: 'Actividades y subtareas de cada frente', icono: '🏗️', tipo: 'fija', campos: [], orden: 30, activa: true },
   { id: 'salas', nombre: 'Salas eléctricas', bajada: 'Trabajos, fotos y materiales por sala (EWS y PO)', icono: '⚡', tipo: 'fija', campos: [], orden: 35, activa: true },
+  { id: 'bicapas', nombre: 'Bicapa Planta 0', bajada: 'Filtros 10 al 21: válvulas, fotos, seguimiento y modelo 3D', icono: '🛢️', tipo: 'fija', campos: [], orden: 36, activa: true },
   { id: 'entrega-propia', nombre: 'Nuestra entrega de turno', bajada: 'La del área de planificación: se llena, se baja y se manda', icono: '📝', tipo: 'fija', campos: [], orden: 40, activa: true },
   { id: 'entregas', nombre: 'Entregas de supervisión', bajada: 'Las que mandan los supervisores, para leer y bajar', icono: '📥', tipo: 'fija', campos: [], orden: 50, activa: true },
 ]

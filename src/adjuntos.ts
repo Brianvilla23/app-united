@@ -7,7 +7,7 @@
 // firmado que dura 5 minutos: nadie llega a ellos con la URL suelta.
 import { supabase } from './supabase'
 
-export type AmbitoAdjunto = 'minuta' | 'seccion' | 'proyecto' | 'sala' | 'sala_trabajo'
+export type AmbitoAdjunto = 'minuta' | 'seccion' | 'proyecto' | 'sala' | 'sala_trabajo' | 'planta0_valvula'
 
 export interface Adjunto {
   id: string
