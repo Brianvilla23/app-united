@@ -2,19 +2,22 @@
 // esquema de cada bicapa con sus válvulas → ficha, fotos y seguimiento; y el modelo 3D.
 // Brayan, 09-12-2026: «súbelo al link de la app united y le pones bicapa planta 0».
 //
+// Brayan, 09-12: «que se pueda ver cualquier persona» → también hay link propio (#bicapas)
+// que abre sin sesión, solo para ver; registrar y subir fotos sigue siendo desde Planificación.
+//
 // Las dos pantallas (2D y 3D) son páginas propias que se arman fuera de la app
-// (OneDrive\Escritorio\Claude\Planta0_Bicapas_3D y el prototipo de Planta 0). Como el
-// repositorio es público, NO van en /public: quedan en el bucket privado `adjuntos`
-// (solo editores de planificación) y aquí se abren en un marco. Lo que se registra
-// (seguimiento y fotos) va a la base por `window.planta0Api`.
+// (OneDrive\Escritorio\Claude\Planta0_Bicapas_3D). No van en /public (el repositorio de
+// GitHub es público): quedan en el bucket `planta0` de Supabase, que se lee sin sesión y
+// solo los editores de planificación pueden reemplazar. Aquí se abren en un marco.
+// Lo que se registra (seguimiento y fotos) va a la base por `window.planta0Api`.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { quienSoy } from './identidad'
 import { uuid } from './util'
 import { enlaceAdjunto, subirAdjunto, traerAdjuntos } from './adjuntos'
 
-const BUCKET = 'adjuntos'
-const ARCHIVOS = { '2d': 'planta0/bicapas.html', '3d': 'planta0/bicapa3d.html' } as const
+const BUCKET = 'planta0'
+const ARCHIVOS = { '2d': 'bicapas.html', '3d': 'bicapa3d.html' } as const
 type Pantalla = keyof typeof ARCHIVOS
 
 export interface EventoValvula {
@@ -29,9 +32,9 @@ export interface EventoValvula {
 
 interface Planta0Api {
   eventos: () => Promise<EventoValvula[]>
-  registrar: (e: EventoValvula) => Promise<void>
+  registrar?: (e: EventoValvula) => Promise<void>
   fotos: (bicapa: number, rom: string) => Promise<string[]>
-  subirFoto: (bicapa: number, rom: string, archivo: File) => Promise<void>
+  subirFoto?: (bicapa: number, rom: string, archivo: File) => Promise<void>
   abrir3d: (bicapa: number) => void
   volver: () => void
 }
@@ -47,14 +50,18 @@ async function traerEventos(): Promise<EventoValvula[]> {
   }))
 }
 
-/** Baja una de las páginas del bucket privado y la deja lista para el marco. */
+/** Baja una de las páginas del bucket (se lee sin sesión) y la deja lista para el marco. */
 async function bajarPagina(p: Pantalla): Promise<string | null> {
-  const { data, error } = await supabase.storage.from(BUCKET).download(ARCHIVOS[p])
-  if (error || !data) return null
-  return URL.createObjectURL(new Blob([await data.text()], { type: 'text/html' }))
+  const url = supabase.storage.from(BUCKET).getPublicUrl(ARCHIVOS[p]).data.publicUrl
+  try {
+    const r = await fetch(`${url}?v=${Date.now()}`, { cache: 'no-store' })
+    if (!r.ok) return null
+    return URL.createObjectURL(new Blob([await r.text()], { type: 'text/html' }))
+  } catch { return null }
 }
 
-export default function PanelPlanta0() {
+/** `soloVer`: el link para cualquier persona (sin sesión), sin registrar ni subir fotos. */
+export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean }) {
   const [urls, setUrls] = useState<Partial<Record<Pantalla, string>>>({})
   const [estado, setEstado] = useState<'cargando' | 'listo' | 'faltan'>('cargando')
   const [pantalla, setPantalla] = useState<{ p: Pantalla; n?: number }>({ p: '2d' })
@@ -73,25 +80,28 @@ export default function PanelPlanta0() {
 
   // lo que las páginas del marco usan para leer y guardar en la base
   useEffect(() => {
-    window.planta0Api = {
+    const api: Planta0Api = {
       eventos: traerEventos,
-      registrar: async (e) => {
+      fotos: async (bicapa, rom) => {
+        const lista = await traerAdjuntos('planta0_valvula', `${bicapa}-${rom}`)
+        return Promise.all(lista.filter((a) => a.tipo.startsWith('image/')).map((a) => enlaceAdjunto(a.ruta)))
+      },
+      abrir3d: (n) => setPantalla({ p: '3d', n }),
+      volver: () => setPantalla({ p: '2d' }),
+    }
+    if (!soloVer) {
+      api.registrar = async (e) => {
         const { error } = await supabase.from('planta0_valvula_eventos').insert({
           id: uuid(), bicapa: e.bicapa, rom: e.rom, tipo: e.tipo, fecha: e.fecha || null,
           ot: e.ot ?? '', quien: e.quien || quienSoy(), nota: e.nota ?? '', creado_por: quienSoy(),
         })
         if (error) throw new Error(error.message)
-      },
-      fotos: async (bicapa, rom) => {
-        const lista = await traerAdjuntos('planta0_valvula', `${bicapa}-${rom}`)
-        return Promise.all(lista.filter((a) => a.tipo.startsWith('image/')).map((a) => enlaceAdjunto(a.ruta)))
-      },
-      subirFoto: (bicapa, rom, archivo) => subirAdjunto('planta0_valvula', `${bicapa}-${rom}`, archivo, quienSoy(), uuid),
-      abrir3d: (n) => setPantalla({ p: '3d', n }),
-      volver: () => setPantalla({ p: '2d' }),
+      }
+      api.subirFoto = (bicapa, rom, archivo) => subirAdjunto('planta0_valvula', `${bicapa}-${rom}`, archivo, quienSoy(), uuid)
     }
+    window.planta0Api = api
     return () => { delete window.planta0Api }
-  }, [])
+  }, [soloVer])
 
   /** Carga única de las dos páginas (las deja Claude en el OneDrive de Brayan). */
   const subirPaginas = async (lista: FileList | null) => {
@@ -102,7 +112,7 @@ export default function PanelPlanta0() {
         const p: Pantalla | null = /3d/i.test(f.name) ? '3d' : /bicapas|planta0/i.test(f.name) ? '2d' : null
         if (!p) throw new Error(`«${f.name}» no es una de las dos páginas (Prueba_Planta0_Bicapas.html y Bicapa_3D.html).`)
         await supabase.storage.from(BUCKET).remove([ARCHIVOS[p]])
-        const { error } = await supabase.storage.from(BUCKET).upload(ARCHIVOS[p], f, { contentType: 'text/html', upsert: false })
+        const { error } = await supabase.storage.from(BUCKET).upload(ARCHIVOS[p], f, { contentType: 'text/html', upsert: false, cacheControl: '60' })
         if (error) throw new Error(error.message)
       }
       setCargandoArchivos(''); setVerCarga(false); await cargar()
@@ -116,13 +126,16 @@ export default function PanelPlanta0() {
   return (
     <div className="planta0">
       {estado === 'cargando' && <p className="hint">Cargando Bicapa Planta 0…</p>}
-      {(estado === 'faltan' || verCarga) && (
+      {estado === 'faltan' && soloVer && (
+        <p className="hint">Todavía no están cargadas las pantallas de Bicapa Planta 0. Las carga un planificador desde Planificación.</p>
+      )}
+      {!soloVer && (estado === 'faltan' || verCarga) && (
         <div className="planta0-carga">
           <b>{estado === 'faltan' ? 'Falta cargar las pantallas de Bicapa Planta 0' : 'Reemplazar las pantallas'}</b>
           <p className="hint">
             Son dos archivos que quedan en tu OneDrive: <b>Escritorio\Claude\App_United\Prueba_Planta0_Bicapas.html</b> y{' '}
-            <b>Escritorio\Claude\Planta0_Bicapas_3D\Bicapa_3D.html</b>. Se guardan en el almacenamiento privado de la app:
-            solo los ven los planificadores con sesión.
+            <b>Escritorio\Claude\Planta0_Bicapas_3D\Bicapa_3D.html</b>. Quedan en el almacenamiento de la app (no en GitHub):
+            cualquiera con el link de Bicapa Planta 0 las ve; solo planificación las reemplaza.
           </p>
           <label className="btn primary">
             Elegir los 2 archivos
@@ -136,7 +149,8 @@ export default function PanelPlanta0() {
           <iframe ref={marco} key={pantalla.p} className="planta0-marco" src={src} title="Bicapa Planta 0" allow="fullscreen" />
           <div className="planta0-pie">
             {pantalla.p === '3d' && <button className="btn sm" onClick={() => setPantalla({ p: '2d' })}>‹ Volver al esquema</button>}
-            <button className="btn sm ghost" onClick={() => setVerCarga(!verCarga)}>Actualizar pantallas</button>
+            {!soloVer && <button className="btn sm ghost" onClick={() => setVerCarga(!verCarga)}>Actualizar pantallas</button>}
+            {soloVer && <small className="hint">Para registrar un cambio o subir una foto, entra por Planificación.</small>}
           </div>
         </>
       )}

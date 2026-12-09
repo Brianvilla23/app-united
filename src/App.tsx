@@ -24,13 +24,14 @@ import Supervisores from './Supervisores'
 import PanelPGP from './PanelPGP'
 import PanelDocumentos from './PanelDocumentos'
 import Hidrolatina from './Hidrolatina'
+import PanelPlanta0 from './PanelPlanta0'
 import { esLinkLevantamiento } from './levantamientoHidro'
 import { iniciarPgp } from './pgp'
 import { actividadesDe, type Actividad } from './actividades'
 import { fechaCorta, fechaLarga } from './fecha'
 
 type Vista = 'menu' | 'aviso' | 'andamio' | 'fugas' | 'tapas' | 'outage' | 'venteos' | 'actividad' | 'prueba' | 'ovalamiento'
-  | 'entrega' | 'planificacion' | 'guardados' | 'supervisores' | 'pgp' | 'documentos' | 'hidrolatina'
+  | 'entrega' | 'planificacion' | 'guardados' | 'supervisores' | 'pgp' | 'documentos' | 'hidrolatina' | 'bicapas'
 
 /** Pantallas a las que solo se entra desde una actividad del outage: el rótulo
     del atrás lleva el nombre de la actividad y no el genérico de la pantalla. */
@@ -54,6 +55,7 @@ const TITULOS: Record<Vista, string> = {
   pgp: 'PGP',
   documentos: 'Check list y documentos',
   hidrolatina: 'Levantamiento racks',
+  bicapas: 'Bicapa Planta 0',
 }
 
 function OfflineDot() {
@@ -170,6 +172,11 @@ function Menu({ go, abrirOutage }: { go: (v: Vista) => void; abrirOutage: (rack:
           <span className="mc-txt"><b>Levantamiento racks</b><small>Racks 1 al 12 · manifolds Hidrolatina, vasijas aisladas y tapones</small></span>
           <span className="mc-arrow">›</span>
         </button>
+        <button className="menu-card" onClick={() => go('bicapas')}>
+          <span className="mc-ico slate">🛢️</span>
+          <span className="mc-txt"><b>Bicapa Planta 0</b><small>Filtros 10 al 21 · válvulas, seguimiento y 3D</small></span>
+          <span className="mc-arrow">›</span>
+        </button>
         <button className="menu-card" onClick={() => go('planificacion')}>
           <span className="mc-ico slate">🗂️</span>
           <span className="mc-txt"><b>Planificación</b><small>Proyectos y entregas · con cuenta</small></span>
@@ -215,9 +222,12 @@ function sello(): string {
   return `${dos(d.getDate())}-${dos(d.getMonth() + 1)} ${dos(d.getHours())}:${dos(d.getMinutes())}`
 }
 
+const esLinkBicapas = () => /^#bicapas($|[?&/])/.test(location.hash)
+
 export default function App() {
   // El link del levantamiento (…/#levantamiento) abre directo esa pantalla.
-  const [vista, setVista] = useState<Vista>(() => esLinkLevantamiento(location.hash) ? 'hidrolatina' : 'menu')
+  // y el de Bicapa Planta 0 (…/#bicapas) abre esa, para cualquier persona y sin sesión.
+  const [vista, setVista] = useState<Vista>(() => esLinkLevantamiento(location.hash) ? 'hidrolatina' : esLinkBicapas() ? 'bicapas' : 'menu')
   const [actAbierta, setActAbierta] = useState<Actividad | null>(null)
   // el rack que se está viendo: lo elige la tarjeta del menú
   const [rack, setRack] = useState(RACK_INICIAL)
@@ -238,7 +248,7 @@ export default function App() {
 
   // Entrando por el link, el atrás lleva al menú en vez de salir de la app.
   useEffect(() => {
-    if (esLinkLevantamiento(location.hash)) {
+    if (esLinkLevantamiento(location.hash) || esLinkBicapas()) {
       empujarCapa(() => { setVista('menu'); history.replaceState(null, '', location.pathname + location.search) })
     }
   }, [])
@@ -330,6 +340,7 @@ export default function App() {
         {vista === 'pgp' && <PanelPGP />}
         {vista === 'documentos' && <PanelDocumentos />}
         {vista === 'hidrolatina' && <Hidrolatina />}
+        {vista === 'bicapas' && <PanelPlanta0 soloVer />}
       </main>
       <footer className="app-foot">
         <span>App United v0.2 · uso interno · versión del {sello()}</span>

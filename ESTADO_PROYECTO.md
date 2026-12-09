@@ -1464,3 +1464,9 @@ Brayan: «súbelo al link de la app united y le pones bicapa planta 0». Secció
 - Fuentes: prototipo 2D en `OneDrivescritorioClaudePlanta0_Bicapas_3Dprototipo_2d` (`plantilla8.html` + `armar.py`); 3D en `OneDrive\Escritorio\Claude\Planta0_Bicapas_3D\` (`build_bicapa.py`, `visor_plantilla.html`, `armar_visor.py`).
 - Prueba con Supabase simulado: `node screenshot_planta0.mjs` (carga de pantallas, registro en la válvula I del bicapa 10, 3D).
 - Pendiente: medidas reales del estanque y fotos del cabezal; etapa 2 en 3D; reemplazar la foto cercana de Google Earth por una de dron o comprada.
+
+## 53. Bicapa Planta 0 para cualquier persona (09-12-2026)
+
+Brayan: «que se pueda ver cualquier persona». Tarjeta en el menú principal y link propio `…/#bicapas` que abre sin sesión (`<PanelPlanta0 soloVer />`): se ve el satélite, los esquemas, las fichas, el seguimiento, las fotos y el 3D; registrar y subir fotos sigue siendo solo desde Planificación (la página oculta el formulario cuando `planta0Api.registrar` no existe).
+- sql/38: bucket `planta0` público para leer (las dos pantallas, fuera de GitHub; suben/borran solo editores de planificación) y lectura para `anon` de `planta0_valvula_eventos` y de las fotos `adjuntos` ambito `planta0_valvula`. Reemplaza lo de §52 de guardar las pantallas en `adjuntos/planta0/`.
+- Prueba: `node screenshot_planta0.mjs` ahora también abre `#bicapas` sin sesión.
