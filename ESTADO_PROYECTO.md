@@ -1480,3 +1480,10 @@ Brayan: «la etapa 2 aplica lo mismo que hicimos para la etapa 1». `build_bicap
 
 Brayan: «se quedó pegado al abrir el 3D … tiene que ser al instante». Causa: un comentario `//` dentro de una línea dejó sin cerrar el código del visor (error de sintaxis en todos los navegadores). Corregido y revisado con WebKit (motor del iPhone; `MOTOR=webkit node screenshot_planta0.mjs`).
 - Ahora el 2D nunca se desmonta y el 3D de la etapa se precarga escondido apenas se abre un bicapa (`planta0Api.precargar3d`); mientras no se ve no dibuja (`__pausa3d`). Al tocar «Ver en 3D» aparece al instante (Chromium 0,2 s; WebKit 1,1 s en máquina sin GPU) y al volver el esquema queda donde estaba. La misma página 3D sirve para todos los bicapas de la etapa (`#n=` con hashchange).
+
+## 52. Outage del Rack 8 (12-12-2026)
+Brayan: «agregar el outage rack 8, las mismas consideraciones que tuvimos en el
+rack 6». En `rackOutage.ts`, primero de la lista (outage en curso): EWS, manifold
+flexible, retiro de tapa simple. «Inspección interior Sideport» también en el 8
+(`racks: [3, 6, 8]`). Carguío SIN escaneo, como el 6 (`escaneoEnRacks: [3]`).
+Mismas 15 actividades que el Rack 6. Sin migración: `avance_item` separa por rack.

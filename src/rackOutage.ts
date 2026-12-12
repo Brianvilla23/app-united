@@ -36,8 +36,10 @@ export interface RackOutage {
 }
 
 /** El primero de la lista es el outage en curso. El Rack 6 (13-10-2026) es
-    igual al 3, palabra de Brayan: EWS, manifold flexible, tapa sin seguros. */
+    igual al 3, palabra de Brayan: EWS, manifold flexible, tapa sin seguros.
+    El Rack 8 (12-12-2026) va con «las mismas consideraciones del Rack 6». */
 export const RACKS_OUTAGE: RackOutage[] = [
+  { numero: 8, planta: 'EWS', manifold: 'flexible', retiroTapas: 'simple' },
   // Rack 4 de Planta 0 (14-11-2026): Codeline 80E, 140 vasijas, manifold PPR solo en
   // descarga. Va con número interno 104 para no chocar con un Rack 4 de EWS.
   { numero: 104, planta: 'Planta 0', manifold: 'ppr', retiroTapas: 'simple', layout: 'p0', etiqueta: 'Rack 4 · Planta 0' },
