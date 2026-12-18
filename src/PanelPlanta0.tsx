@@ -15,6 +15,7 @@ import { supabase } from './supabase'
 import { quienSoy } from './identidad'
 import { uuid } from './util'
 import { enlaceAdjunto, subirAdjunto, traerAdjuntos } from './adjuntos'
+import { soyEditor } from './planDatos'
 
 const BUCKET = 'planta0'
 const ARCHIVOS = { '2d': 'bicapas.html', '3d': 'bicapa3d.html', '3d2': 'bicapa3d_e2.html' } as const
@@ -74,6 +75,19 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
   const [etapa3d, setEtapa3d] = useState<'3d' | '3d2' | null>(null)
   const marco3d = useRef<HTMLIFrameElement>(null)
   const pantalla3d = (n: number): '3d' | '3d2' => (n >= 17 ? '3d2' : '3d')
+  // Desde el menú (link para todos) un planificador con su sesión abierta también registra y
+  // sube fotos: antes el menú siempre abría solo para mirar y Brayan no podía cargar la foto
+  // de la válvula (18-12). Quién es planificador lo dice la base (`plan_editores` + RLS).
+  const [editor, setEditor] = useState(false)
+  useEffect(() => {
+    if (!soloVer) return
+    let vivo = true
+    const revisar = () => { void soyEditor().then((e) => { if (vivo) setEditor(e) }).catch(() => { if (vivo) setEditor(false) }) }
+    revisar()
+    const { data: sub } = supabase.auth.onAuthStateChange(() => revisar())
+    return () => { vivo = false; sub.subscription.unsubscribe() }
+  }, [soloVer])
+  const escribe = !soloVer || editor
 
   const cargar = useCallback(async () => {
     setEstado('cargando')
@@ -84,9 +98,12 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
   useEffect(() => { void cargar() }, [cargar])
   useEffect(() => () => { Object.values(urls).forEach((u) => u && URL.revokeObjectURL(u)) }, [urls])
 
-  // lo que las páginas del marco usan para leer y guardar en la base
-  useEffect(() => {
-    const api: Planta0Api = {
+  // lo que las páginas del marco usan para leer y guardar en la base. Es UN solo objeto que
+  // vive mientras el panel está abierto: las páginas lo toman al cargar, así que cuando la base
+  // confirma que eres planificador se le agregan registrar/subirFoto al mismo objeto.
+  const apiRef = useRef<Planta0Api | null>(null)
+  if (!apiRef.current) {
+    apiRef.current = {
       eventos: traerEventos,
       fotos: async (bicapa, rom) => {
         const lista = await traerAdjuntos('planta0_valvula', `${bicapa}-${rom}`)
@@ -96,7 +113,15 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
       precargar3d: (n) => setEtapa3d(pantalla3d(n)),
       volver: () => setPantalla({ p: '2d' }),
     }
-    if (!soloVer) {
+  }
+  useEffect(() => {
+    window.planta0Api = apiRef.current ?? undefined
+    return () => { delete window.planta0Api }
+  }, [])
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api) return
+    if (escribe) {
       api.registrar = async (e) => {
         const { error } = await supabase.from('planta0_valvula_eventos').insert({
           id: uuid(), bicapa: e.bicapa, rom: e.rom, tipo: e.tipo, fecha: e.fecha || null,
@@ -105,10 +130,11 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
         if (error) throw new Error(error.message)
       }
       api.subirFoto = (bicapa, rom, archivo) => subirAdjunto('planta0_valvula', `${bicapa}-${rom}`, archivo, quienSoy(), uuid)
+    } else {
+      delete api.registrar
+      delete api.subirFoto
     }
-    window.planta0Api = api
-    return () => { delete window.planta0Api }
-  }, [soloVer])
+  }, [escribe])
 
   /** Carga única de las dos páginas (las deja Claude en el OneDrive de Brayan). */
   const subirPaginas = async (lista: FileList | null) => {
@@ -172,7 +198,7 @@ export default function PanelPlanta0({ soloVer = false }: { soloVer?: boolean })
           <div className="planta0-pie">
             {ver3d && <button className="btn sm" onClick={() => setPantalla({ p: '2d' })}>‹ Volver al esquema</button>}
             {!soloVer && <button className="btn sm ghost" onClick={() => setVerCarga(!verCarga)}>Actualizar pantallas</button>}
-            {soloVer && <small className="hint">Para registrar un cambio o subir una foto, entra por Planificación.</small>}
+            {!escribe && <small className="hint">Para registrar un cambio o subir una foto, entra por Planificación con tu correo.</small>}
           </div>
         </>
       )}
