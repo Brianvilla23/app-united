@@ -4,10 +4,10 @@
 // Lo que no cabe en un casillero sigue en un anexo al final.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { ALTO_FILA, CAMPOS_PAUTA, COL, FIRMAS } from './pautaCampos'
-import { ITEMS, itemDe, type Firma, type Hallazgo, type Verificacion } from './fugasInsp'
+import { ANEXO_MANGUERA, ITEMS, itemDe, type Firma, type Hallazgo, type Verificacion } from './fugasInsp'
 
-const NEGRO = rgb(0.05, 0.09, 0.16)
-const AZUL = rgb(0.05, 0.2, 0.55)
+// Lo que carga la app va en NEGRITA y NEGRO (Brayan, 20-12)
+const NEGRO = rgb(0, 0, 0)
 
 /** Helvetica del PDF es WinAnsi: se sacan los caracteres que no tiene. */
 const limpio = (s: string) => s.replace(/[^\x20-\x7E\xA1-\xFF]/g, '')
@@ -25,8 +25,6 @@ export function textoCasillero(hs: Hallazgo[]): string {
     for (const h of hs.filter((x) => x.sector === sector)) {
       const e = porUbic.get(h.ubicacion) ?? { lados: new Set<string>(), extra: new Set<string>() }
       if (h.lado) e.lados.add(h.lado)
-      // dos ítems que comparten casillero (manguera va en Tubing-Bushing)
-      if (h.cod === 'manguera') e.extra.add('manguera')
       porUbic.set(h.ubicacion, e)
     }
     if (porUbic.size === 0) continue
@@ -62,7 +60,7 @@ function centrado(page: PDFPage, texto: string, font: PDFFont, tam: number, x0: 
   const h = page.getHeight()
   const w = font.widthOfTextAtSize(texto, tam)
   page.drawRectangle({ x: x0 + 1, y: h - yTop - alto + 1, width: x1 - x0 - 2, height: alto - 2, color: rgb(1, 1, 1) })
-  page.drawText(texto, { x: (x0 + x1) / 2 - w / 2, y: h - yTop - alto / 2 - tam * 0.35, size: tam, font, color: AZUL })
+  page.drawText(texto, { x: (x0 + x1) / 2 - w / 2, y: h - yTop - alto / 2 - tam * 0.35, size: tam, font, color: NEGRO })
 }
 
 export interface DatosPauta {
@@ -83,47 +81,63 @@ export async function generarPauta(d: DatosPauta): Promise<Uint8Array> {
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const negrita = await pdf.embedFont(StandardFonts.HelveticaBold)
   const paginas = pdf.getPages()
-  const inicialDe = (nombre: string) => nombre.trim().split(/\s+/).filter(Boolean).map((p) => p[0]!.toUpperCase()).join('').slice(0, 4)
-  const mant1 = d.firmas.find((f) => f.rol === 'mantenedor' && f.puesto === 1)
-  const sobrantes: { rack: number; item: string; texto: string }[] = []
+  const [iniTR, iniI] = casillasIniciales(d.firmas.filter((f) => f.rol === 'mantenedor').sort((x, y) => x.puesto - y.puesto).map((f) => f.inicial))
+  const sobrantes: { titulo: string; texto: string }[] = []
 
   for (const [p, rack, itemPauta, y] of CAMPOS_PAUTA) {
     const page = paginas[p]
     const h = page.getHeight()
     const cods = ITEMS.filter((i) => i.pauta === itemPauta).map((i) => i.cod)
     const hs = d.hallazgos.filter((x) => x.rack === rack && cods.includes(x.cod))
-    const revisado = d.revisados.get(rack)
-    if (hs.length === 0 && !revisado) continue // rack no inspeccionado: el casillero queda en blanco
+    if (hs.length === 0 && !d.revisados.has(rack)) continue // rack no inspeccionado: el casillero queda en blanco
 
-    // TR: hay trabajo requerido si hay fuga
-    centrado(page, hs.length ? 'S' : 'N', negrita, 9, COL.tr[0], COL.tr[1], y, ALTO_FILA)
-    const ini = inicialDe(revisado?.quien || hs[0]?.quien || mant1?.nombre || '')
-    if (ini) centrado(page, ini, font, 8, COL.inicial[0], COL.inicial[1], y, ALTO_FILA)
+    // en TR e I van las iniciales de quienes hicieron la actividad (Brayan, 20-12)
+    if (iniTR) centrado(page, iniTR, negrita, 8, COL.tr[0], COL.tr[1], y, ALTO_FILA)
+    if (iniI) centrado(page, iniI, negrita, 8, COL.inicial[0], COL.inicial[1], y, ALTO_FILA)
     const notif = d.verificacion?.notificaciones[`${rack}-${itemPauta}`]
-    if (notif) centrado(page, limpio(notif), font, 8.5, COL.notif[0], COL.notif[1], y, ALTO_FILA)
+    if (notif) centrado(page, limpio(notif), negrita, 8.5, COL.notif[0], COL.notif[1], y, ALTO_FILA)
 
     if (hs.length === 0) continue
     const texto = limpio(textoCasillero(hs))
     const ancho = COL.comentario[1] - COL.comentario[0] - 8
     const yCom = y + ALTO_FILA
-    let puesto = false
-    // más chico que 6 puntos no se lee impreso: lo que no cabe va al anexo
-    for (const [tam, max] of [[7.5, 1], [7, 2], [6.2, 2]] as const) {
-      const lineas = partir(texto, font, tam, ancho)
-      if (lineas.length > max) continue
+    const escribir = (lineas: string[], tam: number) => {
       page.drawRectangle({ x: COL.comentario[0] + 1, y: h - yCom - ALTO_FILA + 1, width: COL.comentario[1] - COL.comentario[0] - 2, height: ALTO_FILA - 2, color: rgb(1, 1, 1) })
       const interlinea = tam + 0.6
       const y0 = h - yCom - (ALTO_FILA - lineas.length * interlinea) / 2 - tam * 0.85
-      lineas.forEach((l, i) => page.drawText(l, { x: COL.comentario[0] + 4, y: y0 - i * interlinea, size: tam, font, color: AZUL }))
-      puesto = true
+      lineas.forEach((l, i) => page.drawText(l, { x: COL.comentario[0] + 4, y: y0 - i * interlinea, size: tam, font: negrita, color: NEGRO }))
+    }
+    let puesto = false
+    // más chico que 6 puntos no se lee impreso
+    for (const [tam, max] of [[7.5, 1], [7, 2], [6.2, 2]] as const) {
+      const lineas = partir(texto, negrita, tam, ancho)
+      if (lineas.length > max) continue
+      escribir(lineas, tam); puesto = true
       break
     }
     if (!puesto) {
-      const aviso = `${hs.length} fugas: ver el detalle en el anexo al final`
-      page.drawRectangle({ x: COL.comentario[0] + 1, y: h - yCom - ALTO_FILA + 1, width: COL.comentario[1] - COL.comentario[0] - 2, height: ALTO_FILA - 2, color: rgb(1, 1, 1) })
-      page.drawText(aviso, { x: COL.comentario[0] + 4, y: h - yCom - ALTO_FILA / 2 - 2.6, size: 7.5, font, color: AZUL })
-      sobrantes.push({ rack, item: itemPauta, texto })
+      // no cabe entero: van las fugas que caben (NO un total) y sigue en el anexo
+      const cola = ' ... (sigue en anexo)'
+      const piezas = texto.split(', ')
+      let n = piezas.length
+      let lineas: string[] = []
+      while (n > 0) {
+        lineas = partir(piezas.slice(0, n).join(', ') + cola, negrita, 6.2, ancho)
+        if (lineas.length <= 2) break
+        n--
+      }
+      escribir(lineas, 6.2)
+      sobrantes.push({ titulo: `Rack ${String(rack).padStart(2, '0')} - ${limpio(itemPauta)}`, texto })
     }
+  }
+
+  // la manguera de tubing (MF14) no tiene casillero: va al anexo, por rack
+  const mangueras = d.hallazgos.filter((x) => x.cod === 'manguera')
+  for (const rack of [...new Set(mangueras.map((x) => x.rack))].sort((a, b) => a - b)) {
+    sobrantes.push({
+      titulo: `Rack ${String(rack).padStart(2, '0')} - Manguera de tubing (MF14, sin casillero en la pauta)`,
+      texto: limpio(textoCasillero(mangueras.filter((x) => x.rack === rack))),
+    })
   }
 
   // --- firmas (última página)
@@ -133,9 +147,9 @@ export async function generarPauta(d: DatosPauta): Promise<Uint8Array> {
     if (!f) return
     const y = FIRMAS.filas[i]
     const base = hf - y - FIRMAS.alto / 2 - 3
-    pf.drawText(limpio(f.nombre).slice(0, 38), { x: FIRMAS.nombre[0] + 3, y: base, size: 8.5, font, color: NEGRO })
-    pf.drawText(limpio(f.inicial), { x: FIRMAS.inicial[0] + 12, y: base, size: 8.5, font, color: NEGRO })
-    pf.drawText(fechaCorta(f.firmadoEn || Date.now()), { x: FIRMAS.fecha[0] + 14, y: base, size: 8.5, font, color: NEGRO })
+    pf.drawText(limpio(f.nombre).slice(0, 34), { x: FIRMAS.nombre[0] + 3, y: base, size: 8.5, font: negrita, color: NEGRO })
+    pf.drawText(limpio(f.inicial), { x: FIRMAS.inicial[0] + 12, y: base, size: 8.5, font: negrita, color: NEGRO })
+    pf.drawText(fechaCorta(f.firmadoEn || Date.now()), { x: FIRMAS.fecha[0] + 12, y: base, size: 8.5, font: negrita, color: NEGRO })
     if (f.firma.startsWith('data:image/png')) {
       const img = await pdf.embedPng(f.firma)
       const maxW = FIRMAS.firma[1] - FIRMAS.firma[0] - 6, maxH = FIRMAS.alto - 2
@@ -151,21 +165,31 @@ export async function generarPauta(d: DatosPauta): Promise<Uint8Array> {
   if (sobrantes.length) {
     let page = pdf.addPage([595.32, 841.92])
     let y = 790
-    page.drawText(`Anexo - Detalle de fugas que no caben en el casillero (${d.semana})`, { x: 42, y, size: 11, font: negrita, color: NEGRO })
+    page.drawText(`Anexo - Detalle de fugas (${d.semana})`, { x: 42, y, size: 11, font: negrita, color: NEGRO })
     y -= 12
-    page.drawText('Generado por la App United con lo registrado en terreno. La pauta 10001171346 va completa en las páginas anteriores.', { x: 42, y, size: 7.5, font, color: NEGRO })
+    page.drawText('Lo que no cabe en su casillero o no tiene casillero en la pauta 10001171346. Generado por la App United con lo registrado en terreno.', { x: 42, y, size: 7.5, font, color: NEGRO })
     y -= 20
     for (const s of sobrantes) {
-      const lineas = partir(s.texto, font, 8, 510)
+      const lineas = partir(s.texto, negrita, 8, 510)
       if (y - 14 - lineas.length * 10 < 50) { page = pdf.addPage([595.32, 841.92]); y = 790 }
-      page.drawText(`Rack ${String(s.rack).padStart(2, '0')} - ${limpio(s.item)}`, { x: 42, y, size: 9, font: negrita, color: NEGRO })
+      page.drawText(s.titulo, { x: 42, y, size: 9, font: negrita, color: NEGRO })
       y -= 12
-      for (const l of lineas) { page.drawText(l, { x: 42, y, size: 8, font, color: AZUL }); y -= 10 }
+      for (const l of lineas) { page.drawText(l, { x: 42, y, size: 8, font: negrita, color: NEGRO }); y -= 10 }
       y -= 8
     }
   }
   pdf.setTitle(`Pauta 10001171346 - Inspección de fugas ${d.semana}`)
   return pdf.save()
+}
+
+/** Qué va en los casilleros TR e I: las iniciales de quienes hicieron la
+    actividad. Con dos personas, una en cada casillero; con una sola, la misma
+    en los dos; con tres o cuatro, se reparten. */
+export function casillasIniciales(iniciales: string[]): [string, string] {
+  const ini = iniciales.filter(Boolean)
+  if (ini.length === 0) return ['', '']
+  if (ini.length === 1) return [ini[0], ini[0]]
+  return [ini.filter((_, i) => i % 2 === 0).join('/'), ini.filter((_, i) => i % 2 === 1).join('/')]
 }
 
 export function nombrePauta(semana: string): string {
@@ -177,8 +201,10 @@ export function resumenPorCasillero(hs: Hallazgo[]): { rack: number; pauta: stri
   const grupos = new Map<string, Hallazgo[]>()
   for (const h of hs) {
     const it = itemDe(h.cod)
-    if (!it || !it.pauta) continue
-    const k = `${h.rack}|${it.pauta}`
+    if (!it) continue
+    const casillero = it.pauta || (h.cod === 'manguera' ? ANEXO_MANGUERA : '')
+    if (!casillero) continue
+    const k = `${h.rack}|${casillero}`
     grupos.set(k, [...(grupos.get(k) ?? []), h])
   }
   return [...grupos.entries()].map(([k, lista]) => {

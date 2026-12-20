@@ -59,7 +59,7 @@ export const PRIORIDADES: Prioridad[] = ['Alta', 'Media', 'Baja']
 export type TablaOutbox =
   | 'avisos' | 'andamios' | 'marcas_upsert' | 'marcas_delete'
   | 'tapas_upsert' | 'tapas_delete' | 'historial' | 'item_upsert'
-  | 'entrega_turno' | 'oval_upsert'
+  | 'entrega_turno' | 'oval_upsert' | 'fuga_firma'
 
 // Avance de las actividades que no usan el plano de tapas (venteos, manifold,
 // pasos simples). Un registro por ítem marcado.

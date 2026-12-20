@@ -17,7 +17,7 @@ export default function Firma({ onListo, onCancelar, guardando = false, texto = 
   useEffect(() => {
     const ctx = ref.current?.getContext('2d')
     if (!ctx) return
-    ctx.lineWidth = 4.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b1f5c'
+    ctx.lineWidth = 4.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000'
   }, [])
 
   /** Lo que ocupa el trazo, para recortar el blanco al guardar. */

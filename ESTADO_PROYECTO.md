@@ -1517,3 +1517,18 @@ Alta conductividad es otro parámetro (no fuga); venteos del diagrama del outage
   manifold» tiene casillero pero no MF; firmar exige señal; cargar la base
   histórica y armar el informe del lunes; agente anti-repetidas; ponerlo en el menú.
 Prueba simulada: `node screenshot_inspeccion_fugas.mjs <pauta_en_blanco.pdf>`.
+- 20-12 (2ª vuelta, revisión de Brayan sobre el PDF y la app):
+  · PDF: todo lo que carga la app va en NEGRITA y NEGRO; en los casilleros TR e I
+    van las INICIALES de quienes hicieron la actividad (`casillasIniciales`: dos
+    personas = una por casillero; una = la misma en ambos; 3-4 = repartidas);
+    si la lista no cabe, se escriben las fugas que caben + «(sigue en anexo)»,
+    nunca un total. Manguera de tubing (MF14) va SOLO al anexo, por rack.
+  · App: los venteos van ARRIBA del diagrama de vasijas (alimentación 2 de alta;
+    descarga 2 de alta + 2 de baja) y el flange debajo; se quitó la pestaña de
+    venteos. «Alta conductividad» fuera por ahora. Paso 2 con VISTA PREVIA de la
+    pauta (misma lógica del PDF) y N° de OT que anota el mantenedor
+    (`inspfuga_ot`). La firma del mantenedor funciona SIN señal: sube por la
+    cola (`fuga_firma` en `sync.ts`; 23505 = ya subió).
+  · La pauta en blanco queda guardada como base (`fuga_plantillas`).
+  · Pendiente: cambiar el diagrama de manifolds por el de la propuesta Comando
+    MFH-V11 (40 manifolds con tipo A–I; falta confirmar orientación).

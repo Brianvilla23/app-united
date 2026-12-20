@@ -127,6 +127,13 @@ async function subirPendientes(): Promise<boolean> {
       } else if (it.tabla === 'oval_upsert') {
         ({ error } = await supabase.from('sideport_ovalamiento').upsert(it.payload))
         if (!error) await db.ovalamientos.update(String(it.payload.id), { sincronizado: true })
+      } else if (it.tabla === 'fuga_firma') {
+        // la firma dibujada de un mantenedor (inspección de fugas): se dibuja
+        // sin señal y sube después. insert y no upsert: sin cuenta no se
+        // pueden leer ni pisar firmas; si el reintento choca con la que ya
+        // subió (23505), está bien y se sigue.
+        ({ error } = await supabase.from('fuga_firmas').insert(it.payload))
+        if (error && (error as { code?: string }).code === '23505') error = null
       } else if (it.tabla === 'historial') {
         // upsert por id: si la respuesta se perdió, el reintento no duplica
         ({ error } = await supabase.from('historial').upsert(it.payload))

@@ -6,30 +6,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import PlanoRack from './PlanoRack'
 import PlanoManifolds, { type EstadoManifold } from './PlanoManifolds'
-import { PlanoVenteos } from './Venteos'
 import { Puerta } from './Supervisores'
 import Firma from './Firma'
 import { useZoomNativo } from './Hidrolatina'
 import { quienSoy } from './identidad'
 import { supabase } from './supabase'
 import { cuandoComentario } from './comentarios'
-import { MARCA, MARCA_BORDE, type ComponenteFuga } from './rackLayout'
+import { MARCA_BORDE, type ComponenteFuga } from './rackLayout'
 import { VENTEOS } from './actividades'
 import type { LadoRack } from './types'
 import {
-  HASH_FUGAS, ITEMS_MANIFOLD, RACKS_EWS, codVenteo, enviarAVerificar, guardarFirmaMantenedor, hallazgosDe,
-  itemDe, itemsDeVasija, nombreCasillero, marcarFuga, marcarRevisado, quitarFirmaMantenedor, semanaInspeccion, subirPlantilla,
+  ANEXO_MANGUERA, HASH_FUGAS, ITEMS, ITEMS_MANIFOLD, RACKS_EWS, codVenteo, enviarAVerificar, guardarFirmaMantenedor, guardarOt, hallazgosDe,
+  inicialesDe, itemDe, itemsDeVasija, nombreCasillero, marcarFuga, marcarRevisado, quitarFirmaMantenedor, semanaInspeccion, subirPlantilla,
   traerFirmas, traerPlantilla, traerVerificacion, useHallazgos, useRonda, verificar,
   type Firma as FirmaGuardada, type Hallazgo, type LadoPieza, type Verificacion,
 } from './fugasInsp'
-import { generarPauta, nombrePauta, resumenPorCasillero } from './pdfPauta'
+import { casillasIniciales, generarPauta, nombrePauta, resumenPorCasillero, textoCasillero } from './pdfPauta'
 
 type Paso = 'registro' | 'firmas' | 'verificar'
-type Plano = 'alimentacion' | 'descarga' | 'manifold' | 'venteos'
+type Plano = 'alimentacion' | 'descarga' | 'manifold'
 
 const NOMBRE_SECTOR: Record<LadoRack, string> = { alimentacion: 'Alimentación', descarga: 'Descarga' }
 const AMBAR = { color: '#fde68a', texto: '#713f12' }
-const VIOLETA = { color: '#ddd6fe', texto: '#3b0764' }
 
 /** Las piezas que el plano de vasijas dibuja solas. */
 function piezaDibujada(h: Hallazgo): ComponenteFuga | null {
@@ -134,7 +132,6 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
       if (h.sector !== sector || itemDe(h.cod)?.donde !== 'vasija') continue
       const p = piezaDibujada(h)
       if (p) porVasija.set(h.ubicacion, new Set([...(porVasija.get(h.ubicacion) ?? []), p]))
-      else if (h.cod === 'alta_cond') { if (!colores.has(h.ubicacion)) colores.set(h.ubicacion, VIOLETA) }
       else colores.set(h.ubicacion, AMBAR)
     }
     return { porVasija, colores }
@@ -166,7 +163,7 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
       </div>
 
       <div className="seg insp-planos">
-        {([['alimentacion', 'Alimentación'], ['descarga', 'Descarga'], ['manifold', 'Manifold'], ['venteos', 'Venteos y flange']] as const).map(([p, n]) => (
+        {([['alimentacion', 'Alimentación'], ['descarga', 'Descarga'], ['manifold', 'Manifold']] as const).map(([p, n]) => (
           <button key={p} className={plano === p ? 'on' : ''} onClick={() => { setPlano(p); setAbierta(null) }}>{n}</button>
         ))}
       </div>
@@ -175,7 +172,20 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
         <>
           <div className="plano-titulo">
             <b>LADO {NOMBRE_SECTOR[sector].toUpperCase()}</b>
-            <span>RACK {rack} · toca la vasija que fuga</span>
+            <span>RACK {rack} · toca el venteo o la vasija que fuga</span>
+          </div>
+          {/* los venteos van ARRIBA del diagrama (Brayan, 20-12): alimentación
+              tiene 2 de alta; descarga 4, 2 de alta y 2 de baja */}
+          <div className="insp-venteos">
+            {(plano === 'descarga' ? ['B', 'A'] : ['A', 'B']).map((sr) => (
+              <div key={sr}>
+                {VENTEOS.filter((v) => v.lado === sector && v.semiRack === sr).map((v) => (
+                  <button key={v.id} className={hay(v.id, codVenteo(v.id), '') ? 'on' : ''} onClick={() => tocar(v.id, codVenteo(v.id), '')}>
+                    <i /> Venteo {v.presion}
+                  </button>
+                ))}
+              </div>
+            ))}
           </div>
           {/* como en el plano de Planificación: en descarga el B va a la izquierda */}
           <div className="insp-semis">
@@ -189,6 +199,11 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
               onVasija={(id) => setAbierta({ tipo: 'vasija', id })}
             />
           </div>
+          <div className="insp-opciones" style={{ gridTemplateColumns: '1fr' }}>
+            <button className={hay('FLANGE', 'flange', '') ? 'on' : ''} onClick={() => tocar('FLANGE', 'flange', '')}>
+              Flange · lado {NOMBRE_SECTOR[sector].toLowerCase()}
+            </button>
+          </div>
         </>
       )}
 
@@ -200,30 +215,6 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
           </div>
           <div className="hidro-plano">
             <PlanoManifolds estado={estadoManifold} onTocar={(id) => setAbierta({ tipo: 'manifold', id })} />
-          </div>
-        </>
-      )}
-
-      {plano === 'venteos' && (
-        <>
-          <div className="plano-titulo">
-            <b>VENTEOS Y FLANGE</b>
-            <span>RACK {rack} · toca el que fuga</span>
-          </div>
-          <div className="hidro-plano" style={{ padding: 6 }}>
-            <PlanoVenteos
-              hechoDe={(v) => hay(v.id, codVenteo(v.id), '', v.lado)}
-              onTocar={cerrada ? undefined : (v) => tocar(v.id, codVenteo(v.id), '', v.lado)}
-              colorOn={MARCA} bordeOn={MARCA_BORDE}
-            />
-          </div>
-          <p className="hidro-lab">Flange</p>
-          <div className="insp-opciones">
-            {(['alimentacion', 'descarga'] as const).map((s) => (
-              <button key={s} className={hay('FLANGE', 'flange', '', s) ? 'on' : ''} onClick={() => tocar('FLANGE', 'flange', '', s)}>
-                Flange · {NOMBRE_SECTOR[s].toLowerCase()}
-              </button>
-            ))}
           </div>
         </>
       )}
@@ -242,7 +233,7 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
                 <small className="insp-sector">{NOMBRE_SECTOR[s].toUpperCase()}</small>
                 <div className="mat-chips">
                   {lista.map((h) => (
-                    <span key={h.ubicacion + h.cod + h.lado} className={'mat-chip' + (h.cod === 'alta_cond' ? ' violeta' : '')}>
+                    <span key={h.ubicacion + h.cod + h.lado} className="mat-chip">
                       {describir(h)}
                       {!cerrada && (
                         <button aria-label={`Quitar ${describir(h)}`} onClick={() => void marcarFuga(semana, rack, s, h.ubicacion, h.cod, h.lado, false)}>✕</button>
@@ -285,7 +276,7 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
             <small className="hint">Lado {NOMBRE_SECTOR[sector].toLowerCase()} · toca lo que está fugando; tocar de nuevo lo quita.</small>
             <div className="insp-opciones">
               {abierta.tipo === 'vasija'
-                ? itemsDeVasija(rack).filter((i) => i.mf).flatMap((i) => (i.lados
+                ? itemsDeVasija(rack).flatMap((i) => (i.lados
                   ? (['N', 'S'] as const).map((l) => ({ cod: i.cod, lado: l as LadoPieza, nombre: `${i.nombre} ${l === 'N' ? 'norte' : 'sur'}` }))
                   : [{ cod: i.cod, lado: '' as LadoPieza, nombre: i.nombre }])).map((o) => (
                     <button key={o.cod + o.lado} className={hay(abierta.id, o.cod, o.lado) ? 'on' : ''} onClick={() => tocar(abierta.id, o.cod, o.lado)}>
@@ -298,16 +289,6 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
                   </button>
                 ))}
             </div>
-            {abierta.tipo === 'vasija' && (
-              <>
-                <p className="hidro-lab" style={{ marginTop: 14 }}>Otro parámetro (no es fuga)</p>
-                <div className="insp-opciones">
-                  <button className={'violeta' + (hay(abierta.id, 'alta_cond', '') ? ' on' : '')} onClick={() => tocar(abierta.id, 'alta_cond', '')}>
-                    Alta conductividad
-                  </button>
-                </div>
-              </>
-            )}
             <button className="btn primary" style={{ marginTop: 16, width: '100%' }} onClick={() => setAbierta(null)}>Listo</button>
           </div>
         </div>
@@ -318,23 +299,50 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
 
 // ------------------------------------------------------------------- firmas
 
-function Resumen({ hallazgos }: { hallazgos: Hallazgo[] }) {
-  const filas = resumenPorCasillero(hallazgos)
-  if (filas.length === 0) return <p className="hint">No hay fugas registradas esta semana.</p>
+/** La pauta como va a salir, rack por rack, para que el mantenedor revise lo
+    que anotó antes de firmar. Usa las mismas reglas que el PDF. */
+function VistaPrevia({ hallazgos, ronda }: { hallazgos: Hallazgo[]; ronda: ReturnType<typeof useRonda> }) {
+  const [tr, ini] = casillasIniciales(inicialesDe(ronda))
+  const casilleros = [...new Set(ITEMS.map((i) => i.pauta).filter(Boolean))]
+  const racks = RACKS_EWS.filter((r) => ronda.revisados.has(r) || hallazgos.some((h) => h.rack === r))
+  if (racks.length === 0) return <p className="hint">Todavía no hay racks revisados ni fugas marcadas.</p>
   return (
-    <div className="mat-tabla-caja">
-      <table className="mat-tabla">
-        <thead><tr><th>Rack</th><th>Ítem de la pauta</th><th>Dónde</th></tr></thead>
-        <tbody>
-          {filas.map((f) => (
-            <tr key={f.rack + f.pauta}>
-              <td className="n"><b>{String(f.rack).padStart(2, '0')}</b></td>
-              <td>{nombreCasillero(f.pauta)}</td>
-              <td><small style={{ display: 'block', color: 'var(--ink)' }}>{f.texto}</small></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="insp-previa">
+      {racks.map((r) => {
+        const delRack = hallazgos.filter((h) => h.rack === r)
+        const mangueras = delRack.filter((h) => h.cod === 'manguera')
+        return (
+          <details key={r} open={delRack.length > 0}>
+            <summary>
+              <b>Rack {String(r).padStart(2, '0')}</b>
+              <span>{delRack.length ? `${delRack.length} ${delRack.length === 1 ? 'fuga' : 'fugas'}` : 'sin fugas'}{ronda.revisados.has(r) ? ' · revisado' : ' · SIN dar por revisado'}</span>
+            </summary>
+            <table>
+              <thead><tr><th>Ítem mantenible</th><th>Comentarios</th><th>TR</th><th>I</th></tr></thead>
+              <tbody>
+                {casilleros.map((c) => {
+                  const cods = ITEMS.filter((i) => i.pauta === c).map((i) => i.cod)
+                  const hs = delRack.filter((h) => cods.includes(h.cod))
+                  return (
+                    <tr key={c} className={hs.length ? 'con' : ''}>
+                      <td>Rack {String(r).padStart(2, '0')} - {c}</td>
+                      <td><b>{hs.length ? textoCasillero(hs) : ''}</b></td>
+                      <td><b>{tr}</b></td>
+                      <td><b>{ini}</b></td>
+                    </tr>
+                  )
+                })}
+                {mangueras.length > 0 && (
+                  <tr className="con">
+                    <td>{ANEXO_MANGUERA}</td>
+                    <td colSpan={3}><b>{textoCasillero(mangueras)}</b></td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </details>
+        )
+      })}
     </div>
   )
 }
@@ -359,13 +367,24 @@ function Firmas({ semana, hallazgos, ronda, cerrada, irAVerificar }: {
 
   return (
     <>
-      <h3 className="sec">Lo que se va a informar</h3>
-      <Resumen hallazgos={hallazgos} />
-      <p className="hint">Racks revisados: {ronda.revisados.size ? [...ronda.revisados.keys()].sort((a, b) => a - b).join(', ') : 'ninguno todavía'}.</p>
+      <h3 className="sec">Vista previa de la pauta</h3>
+      <p className="hint" style={{ marginTop: -4 }}>
+        Así va a salir la pauta. Revisa lo que anotaste; si falta o sobra algo, vuelve a «1 · Registro» y corrígelo.
+        En TR e I van las iniciales de quienes firman abajo.
+      </p>
+      <VistaPrevia hallazgos={hallazgos} ronda={ronda} />
+
+      <h3 className="sec">N° de OT</h3>
+      <input
+        key={ronda.ot} defaultValue={ronda.ot} inputMode="numeric" placeholder="Ej. 460175067" disabled={cerrada}
+        onBlur={(e) => { if (e.target.value.trim() !== ronda.ot) void guardarOt(semana, e.target.value) }}
+      />
+      <p className="hint">Con el número de OT la inspección queda registrada en esa orden.</p>
 
       <h3 className="sec">Firmas de los mantenedores</h3>
       <p className="hint" style={{ marginTop: -4 }}>
         Firma cada persona que hizo la inspección, en este celular o cada una en el suyo con el mismo link.
+        Se puede firmar sin señal: la firma sube sola cuando vuelva.
       </p>
       {error && <p className="memb-aviso">{error}</p>}
       {[1, 2, 3, 4].map((puesto) => {
@@ -423,7 +442,7 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
   const hallazgos = useHallazgos(semana)
   const [firmas, setFirmas] = useState<FirmaGuardada[]>([])
   const [hayPlantilla, setHayPlantilla] = useState<boolean | null>(null)
-  const [ot, setOt] = useState(verificacion?.ot ?? '')
+  const [ot, setOt] = useState(verificacion?.ot || ronda.ot)
   const [notif, setNotif] = useState<Record<string, string>>(verificacion?.notificaciones ?? {})
   const [firmando, setFirmando] = useState(false)
   const [trabajando, setTrabajando] = useState(false)
@@ -439,6 +458,8 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
   }, [semana])
   useEffect(() => { void cargar() }, [cargar, ronda.firmas.size])
   useEffect(() => { if (verificacion) { setOt(verificacion.ot); setNotif(verificacion.notificaciones) } }, [verificacion])
+  // la OT que anotó el mantenedor en el paso 2
+  useEffect(() => { if (!verificacion && ronda.ot) setOt((o) => o || ronda.ot) }, [verificacion, ronda.ot])
 
   const filas = resumenPorCasillero(hallazgos)
   const mantenedores = firmas.filter((f) => f.rol === 'mantenedor').sort((a, b) => a.puesto - b.puesto)
@@ -545,7 +566,7 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
           </table>
         </div>
       )}
-      <label className="lab">N° de OT de la inspección (opcional)</label>
+      <label className="lab">N° de OT de la inspección</label>
       <input value={ot} inputMode="numeric" placeholder="Ej. 460175067" onChange={(e) => setOt(e.target.value)} />
 
       <h3 className="sec">{verificacion ? 'Verificada' : 'Verificar y firmar'}</h3>

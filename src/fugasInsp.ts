@@ -62,17 +62,20 @@ export const ITEMS: ItemPauta[] = [
   { cod: 'venteo_alta', nombre: 'Venteo alta', pauta: 'Venteo Alta', mf: 'MF12', donde: 'rack' },
   { cod: 'venteo_baja', nombre: 'Venteo baja', pauta: 'Venteo Baja', mf: 'MF13', donde: 'rack' },
   { cod: 'tapon_manifold', nombre: 'Tapón de manifold', pauta: 'Tapon Manifold', mf: '', donde: 'manifold' },
-  // MF14 no tiene casillero propio en la pauta: se anota en el de Tubing-Bushing
-  { cod: 'manguera', nombre: 'Manguera de tubing', pauta: 'Tubing-Bushing', mf: 'MF14', donde: 'manifold' },
-  // no es fuga: otro parámetro. No va a la pauta.
-  { cod: 'alta_cond', nombre: 'Alta conductividad', pauta: '', mf: '', donde: 'vasija' },
+  // MF14 no tiene casillero en la pauta: va al ANEXO, identificada por rack
+  // (Brayan, 20-12), y de ahí pasa a la base.
+  { cod: 'manguera', nombre: 'Manguera de tubing', pauta: '', mf: 'MF14', donde: 'manifold' },
+  // «Alta conductividad» (otro parámetro, no fuga) todavía no se incorpora.
 ]
+
+/** Rótulo de lo que va al anexo por no tener casillero. */
+export const ANEXO_MANGUERA = 'Manguera de tubing (anexo)'
 export const itemDe = (cod: string) => ITEMS.find((i) => i.cod === cod)
 
 /** El casillero de la pauta con el nombre que se usa hoy: «Victaulic
     (casillero Piedmont)». La pauta impresa no cambia. */
 export function nombreCasillero(pauta: string): string {
-  const it = ITEMS.find((i) => i.pauta === pauta && i.cod !== 'manguera')
+  const it = ITEMS.find((i) => i.pauta === pauta)
   if (!it || it.nombre.toLowerCase() === pauta.toLowerCase() || it.cod === 'tapon_manifold' || it.cod.startsWith('venteo')) return pauta
   return `${it.nombre} (casillero «${pauta}»)`
 }
@@ -94,6 +97,7 @@ export const actividadDe = (semana: string) => `inspfuga:${semana}`
 const ACT_RACK = 'inspfuga_rack'
 const ACT_FIRMA = 'inspfuga_firma'
 const ACT_CIERRE = 'inspfuga_cierre'
+const ACT_OT = 'inspfuga_ot'
 
 // --------------------------------------------------------------- hallazgos
 
@@ -159,17 +163,20 @@ export interface EstadoRonda {
   /** puesto (1-4) → mantenedor que ya firmó. */
   firmas: Map<number, { nombre: string; inicial: string; fecha: number }>
   enviada: { quien: string; fecha: number } | null
+  /** N° de OT que anota el mantenedor. */
+  ot: string
 }
 
 export function useRonda(semana: string): EstadoRonda {
   const filas = useLiveQuery(
-    () => db.items.where('actividad').anyOf([ACT_RACK, ACT_FIRMA, ACT_CIERRE]).filter((f) => f.item.startsWith(semana)).toArray(),
+    () => db.items.where('actividad').anyOf([ACT_RACK, ACT_FIRMA, ACT_CIERRE, ACT_OT]).filter((f) => f.item.startsWith(semana)).toArray(),
     [semana],
   ) ?? []
-  const r: EstadoRonda = { revisados: new Map(), firmas: new Map(), enviada: null }
+  const r: EstadoRonda = { revisados: new Map(), firmas: new Map(), enviada: null, ot: '' }
   for (const f of filas) {
     if (!f.hecho) continue
-    const d = f.datos as { quien?: string; fecha?: number; nombre?: string; inicial?: string }
+    const d = f.datos as { quien?: string; fecha?: number; nombre?: string; inicial?: string; ot?: string }
+    if (f.actividad === ACT_OT) { r.ot = d.ot ?? ''; continue }
     const marca = { quien: d.quien ?? f.creadoPor, fecha: d.fecha ?? f.createdAt }
     if (f.actividad === ACT_RACK) r.revisados.set(f.rack, marca)
     else if (f.actividad === ACT_CIERRE) r.enviada = marca
@@ -187,6 +194,14 @@ export const marcarRevisado = (semana: string, rack: number, si: boolean) =>
 export const enviarAVerificar = (semana: string, si: boolean) =>
   guardar(ACT_CIERRE, 'alimentacion', 0, semana, si)
 
+export const guardarOt = (semana: string, ot: string) =>
+  guardar(ACT_OT, 'alimentacion', 0, semana, true, { ot: ot.trim() })
+
+/** Iniciales de los mantenedores que firmaron, en orden de puesto. */
+export function inicialesDe(ronda: EstadoRonda): string[] {
+  return [...ronda.firmas.entries()].sort((a, b) => a[0] - b[0]).map(([, f]) => f.inicial).filter(Boolean)
+}
+
 export function iniciales(nombre: string): string {
   return nombre.trim().split(/\s+/).filter(Boolean).map((p) => p[0]!.toUpperCase()).join('').slice(0, 4)
 }
@@ -203,14 +218,15 @@ export interface Firma {
   firmadoEn: string
 }
 
-/** Guarda la firma dibujada. Necesita señal: la imagen va directo a la tabla
-    protegida. En el celular queda solo la marca de que ese puesto ya firmó. */
+/** Guarda la firma dibujada. Funciona SIN señal (Brayan, 20-12: «para que no
+    los limite nada»): la imagen queda en la cola de subida y sube sola a la
+    tabla protegida. En el celular queda la marca de que ese puesto ya firmó. */
 export async function guardarFirmaMantenedor(semana: string, puesto: number, nombre: string, firma: string): Promise<void> {
   const inicial = iniciales(nombre)
-  const { error } = await supabase.from('fuga_firmas').insert({
+  await encolar('fuga_firma', {
     id: uuid(), semana, rol: 'mantenedor', puesto, nombre: nombre.trim(), inicial, firma,
+    firmado_en: new Date().toISOString(),
   })
-  if (error) throw new Error(/failed to fetch|network/i.test(error.message) ? 'Sin señal: la firma necesita conexión. Inténtalo de nuevo.' : error.message)
   await guardar(ACT_FIRMA, 'alimentacion', 0, `${semana}~${puesto}`, true, { nombre: nombre.trim(), inicial })
 }
 
