@@ -240,6 +240,16 @@ export default function Planificacion() {
             </button>
           </div>
 
+          {/* la inspección de fugas digital está en PRUEBA (20-12): todavía no va
+              en el menú de la cuadrilla, así que se entra desde acá o con el link */}
+          <div className="hidro-excel">
+            <div>
+              <b>Inspección de fugas · en prueba</b>
+              <small>Registro por diagrama, firmas y pauta BHP en PDF. Solo se ve desde Planificación o con el link #fugas</small>
+            </div>
+            <button className="btn sm" onClick={() => { location.hash = '#fugas'; location.reload() }}>Abrir la prueba</button>
+          </div>
+
           {/* lo que el personal marca en el link del levantamiento: se baja
               acá y se pasa a la planilla (Brayan, 20-11) */}
           <div className="hidro-excel">
