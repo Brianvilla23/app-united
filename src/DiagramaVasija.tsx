@@ -1,8 +1,11 @@
 // El diagrama de UNA vasija, para marcar la fuga tocando la pieza (Brayan,
 // 20-12: «que aparezca un diagrama de la vasija para identificar todos esos
 // puntos que vamos a marcar»). Sale del dibujo que ya usa el módulo de fugas
-// del outage (`Fugas.tsx`), con lo que le faltaba para la pauta: americana,
-// pitting de vasija y tapa (solo racks 10, 11 y 12).
+// del outage (`Fugas.tsx`), con lo que le faltaba para la pauta: pitting de
+// vasija y tapa (solo racks 10, 11 y 12).
+//
+// El CENTRO cambia según el lado (Brayan, 20-12): en alimentación va el tapón
+// y no hay americana; en descarga va la americana EN VEZ del tapón.
 //
 // En DESCARGA el norte va a la izquierda: el rack se mira desde el otro
 // extremo, igual que el plano, que va espejado.
@@ -57,7 +60,7 @@ export default function DiagramaVasija({ descarga, conTapa, hay, tocar }: {
   const pitting = hay('pitting', ''), tapa = hay('tapa', ''), canastillo = hay('canastillo', ''), tapon = hay('tapon', ''), americana = hay('americana', '')
 
   return (
-    <svg viewBox="0 0 340 262" className="insp-vasija" role="group" aria-label="Diagrama de la vasija">
+    <svg viewBox="0 0 340 196" className="insp-vasija" role="group" aria-label="Diagrama de la vasija">
       {/* spool entre vasijas */}
       <rect x={0} y={CY - 4.5} width={340} height={9} fill={AZUL} />
       {victaulic(38, izq)}
@@ -88,19 +91,19 @@ export default function DiagramaVasija({ descarga, conTapa, hay, tocar }: {
         <text x={CX} y={CY - 33} textAnchor="middle" fontSize={10} fontWeight={800} fill={canastillo ? '#2b1f00' : GRIS}>canastillo</text>
       </g>
 
-      {/* americana: la unión de la salida de permeado, bajo la vasija */}
-      <rect x={CX - 4} y={CY + 77} width={8} height={30} fill={AZUL} pointerEvents="none" />
-      <g {...pieza('americana')}>
-        <rect x={CX - 46} y={CY + 96} width={150} height={44} fill="transparent" />
-        <path d={`M ${CX - 16} ${CY + 118} l 8 -13 h 16 l 8 13 l -8 13 h -16 z`} {...color(americana)} strokeWidth={2} />
-        <text x={CX + 26} y={CY + 122} fontSize={12} fontWeight={800} fill={americana ? MARCA_BORDE : TINTA}>americana</text>
-      </g>
-
-      {/* tapón (centro) */}
-      <g {...pieza('tapon')}>
-        <circle cx={CX} cy={CY} r={24} {...color(tapon, '#f8fafc', '#94a3b8')} strokeWidth={2.5} />
-        <text x={CX} y={CY + 4.5} textAnchor="middle" fontSize={12} fontWeight={800} fill={TINTA}>tapón</text>
-      </g>
+      {/* el centro: tapón en alimentación, americana en descarga */}
+      {descarga ? (
+        <g {...pieza('americana')}>
+          <circle cx={CX} cy={CY} r={30} fill="transparent" />
+          <path d={`M ${CX - 29} ${CY} l 14.5 -25 h 29 l 14.5 25 l -14.5 25 h -29 z`} {...color(americana, '#f8fafc', '#94a3b8')} strokeWidth={2.5} />
+          <text x={CX} y={CY + 3.3} textAnchor="middle" fontSize={9} fontWeight={800} fill={TINTA}>americana</text>
+        </g>
+      ) : (
+        <g {...pieza('tapon')}>
+          <circle cx={CX} cy={CY} r={24} {...color(tapon, '#f8fafc', '#94a3b8')} strokeWidth={2.5} />
+          <text x={CX} y={CY + 4.5} textAnchor="middle" fontSize={12} fontWeight={800} fill={TINTA}>tapón</text>
+        </g>
+      )}
     </svg>
   )
 }

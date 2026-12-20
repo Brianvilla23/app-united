@@ -110,7 +110,9 @@ await plano('Descarga')
 console.log('Descarga, orden de las vistas:', (await page.locator('.insp-vistas button').allInnerTexts()).join(' · '))
 await ver('Todo')
 console.log('Descarga completa:', (await page.locator('.hidro-plano svg text', { hasText: /^SEMI RACK/ }).allInnerTexts()).join(' / '), '| venteos:', (await page.locator('.insp-venteos button').allInnerTexts()).map((x) => x.trim()).join(' · '))
-await vasija('L10'); await pieza('americana').click(); await pieza('canastillo').locator('text').click(); await pieza('sideport-N').click(); await espera(150)
+await vasija('L10')
+console.log('Descarga, lista:', (await page.locator('.modal .insp-opciones button').allInnerTexts()).join(' · '), '| diagrama:', (await page.locator('.insp-vasija [data-pieza]').evaluateAll((g) => g.map((x) => x.getAttribute('data-pieza')))).join(' · '))
+await pieza('americana').click(); await pieza('canastillo').locator('text').click(); await pieza('sideport-N').click(); await espera(150)
 // en descarga el norte queda a la izquierda del diagrama
 const xN = (await pieza('sideport-N').boundingBox()).x, xS = (await pieza('sideport-S').boundingBox()).x
 console.log('Descarga: ¿norte a la izquierda en el diagrama?', xN < xS)
@@ -122,9 +124,23 @@ await page.screenshot({ path: 'shot_fugas_5_descarga.png' })
 
 await plano('Manifold')
 await page.locator('[data-mf="BC2"]').click(); await espera(250)
-console.log('Opciones del manifold:', (await page.locator('.modal .insp-opciones button').allInnerTexts()).join(' · '))
-await opcion('Brazo').click(); await opcion('Manguera de tubing').click()
+const piezasMf = await page.locator('.insp-manifold [data-pieza]').evaluateAll((g) => g.map((x) => x.getAttribute('data-pieza')))
+console.log('Diagrama del manifold BC2:', piezasMf.join(' · '))
+console.log('Lista del manifold:', (await page.locator('.insp-piezas-mf .pieza-fila').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).join(' | '))
+const hojaMf = await page.locator('.insp-hoja').boundingBox()
+console.log('La hoja del manifold cabe en la pantalla:', hojaMf.y >= 0 && hojaMf.y + hojaMf.height <= 844.5, `(alto ${Math.round(hojaMf.height)} de 844)`)
+// se marca tocando el punto en el DIAGRAMA: un brazo, un bushing, una manguera y la barra
+const deMf = (cod) => piezasMf.filter((x) => x.startsWith(cod + '-'))
+for (const p of [deMf('brazo')[0], deMf('tubing')[1], deMf('manguera')[2], 'manifold']) {
+  const zona = page.locator(`.insp-manifold [data-pieza="${p}"] rect`).first()
+  const c = await zona.boundingBox()
+  await page.touchscreen.tap(c.x + c.width / 2, c.y + c.height / 2); await espera(150)
+}
+const tam = await page.locator(`.insp-manifold [data-pieza="${deMf('tubing')[0]}"] rect`).first().boundingBox()
+console.log('Zona de toque del tubing en pantalla:', Math.round(tam.width), 'x', Math.round(tam.height), 'px')
+console.log('Marcado desde el diagrama del manifold:', (await page.locator('.insp-piezas-mf .pieza-fila').filter({ has: page.locator('.pieza-chip.fuga') }).evaluateAll((fs) => fs.map((f) => f.querySelector('b').textContent + ': ' + [...f.querySelectorAll('.pieza-chip.fuga')].map((c) => c.textContent).join('+')))).join(' | '))
 await page.screenshot({ path: 'shot_fugas_6_hoja_manifold.png' }); await listo()
+console.log('En el plano, el manifold BC2 queda con:', await page.locator('[data-mf="BC2"] text').allInnerTexts(), '| lista del rack:', (await page.locator('.mat-chip').allInnerTexts()).filter((x) => /Manifold/.test(x)).map((x) => x.replace(/\s*✕\s*/, '')).join(' | '))
 
 // --- con la pantalla AMPLIADA (zoom 3) la hoja tiene que ocupar justo lo que se ve
 await plano('Alimentación'); await ver('Semi rack A')

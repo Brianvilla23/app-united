@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import PlanoRack, { POS_FLANGE, idFlange } from './PlanoRack'
 import DiagramaVasija from './DiagramaVasija'
+import DiagramaManifold from './DiagramaManifold'
 import { HojaVisor } from './visor'
 import PlanoManifolds, { type EstadoManifold } from './PlanoManifolds'
 import { Puerta } from './Supervisores'
@@ -15,11 +16,11 @@ import { quienSoy } from './identidad'
 import { supabase } from './supabase'
 import { cuandoComentario } from './comentarios'
 import { MARCA_BORDE, ordenSemiRacks, type ComponenteFuga, type Vista } from './rackLayout'
-import { VENTEOS } from './actividades'
+import { VENTEOS, vasijasDeManifold } from './actividades'
 import type { LadoRack } from './types'
 import {
-  ANEXO_MANGUERA, ITEMS, ITEMS_MANIFOLD, RACKS_CON_TAPA, RACKS_EWS, codVenteo, enviarAVerificar, flangeDe, guardarFirmaMantenedor, guardarOt, hallazgosDe,
-  inicialesDe, itemDe, itemsDeVasija, nombreCasillero, marcarFuga, marcarRevisado, quitarFirmaMantenedor, semanaInspeccion, subirPlantilla,
+  ANEXO_MANGUERA, ITEMS, PIEZAS_POR_VASIJA, RACKS_CON_TAPA, RACKS_EWS, codVenteo, enviarAVerificar, flangeDe, guardarFirmaMantenedor, guardarOt, hallazgosDe,
+  inicialesDe, itemDe, itemsDeVasija, manifoldDe, nombreCasillero, marcarFuga, marcarRevisado, quitarFirmaMantenedor, semanaInspeccion, subirPlantilla,
   traerFirmas, traerPlantilla, traerVerificacion, useHallazgos, useRonda, verificar,
   type Firma as FirmaGuardada, type Hallazgo, type LadoPieza, type Verificacion,
 } from './fugasInsp'
@@ -35,7 +36,8 @@ const AMBAR = { color: '#fde68a', texto: '#713f12' }
 function piezaDibujada(h: Hallazgo): ComponenteFuga | null {
   if (h.cod === 'victaulic') return h.lado === 'S' ? 'US' : 'UN'
   if (h.cod === 'sideport') return h.lado === 'S' ? 'SS' : 'SN'
-  if (h.cod === 'tapon') return 'T'
+  // el centro de la vasija: tapón en alimentación, americana en descarga
+  if (h.cod === 'tapon' || (h.cod === 'americana' && h.sector === 'descarga')) return 'T'
   if (h.cod === 'canastillo') return 'C'
   return null
 }
@@ -46,6 +48,8 @@ function describir(h: Hallazgo): string {
   const v = VENTEOS.find((x) => x.id === h.ubicacion)
   const f = flangeDe(h.ubicacion)
   if (f) return `Semi rack ${f.semiRack} · Flange ${f.pos === 'medio' ? 'del medio' : 'de abajo'}`
+  const mf = manifoldDe(h)
+  if (mf) return h.cod === 'manifold' ? `Manifold ${mf}` : `Manifold ${mf} · ${it?.nombre ?? h.cod} de la ${h.ubicacion}`
   const donde = v ? `Semi rack ${v.semiRack}` : h.ubicacion === 'FLANGE' ? '' : h.ubicacion
   return `${donde ? donde + ' · ' : ''}${it?.nombre ?? h.cod}${lado}`
 }
@@ -144,7 +148,7 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
   }, [delRack, sector])
 
   const estadoManifold = (id: string): EstadoManifold | undefined => {
-    const n = delRack.filter((h) => h.ubicacion === id && itemDe(h.cod)?.donde === 'manifold').length
+    const n = delRack.filter((h) => manifoldDe(h) === id).length
     return n ? { color: 'rgba(240,180,0,.5)', borde: MARCA_BORDE, numero: n } : undefined
   }
 
@@ -294,28 +298,52 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
               <b>{abierta.tipo === 'vasija' ? `Vasija ${abierta.id}` : `Manifold ${abierta.id}`} · Rack {rack}</b>
               <button className="modal-x" aria-label="Cerrar" onClick={() => setAbierta(null)}>✕</button>
             </div>
-            <small className="hint">Lado {NOMBRE_SECTOR[sector].toLowerCase()} · toca lo que está fugando; tocar de nuevo lo quita.</small>
+            <small className="hint">
+              {abierta.tipo === 'vasija'
+                ? `Lado ${NOMBRE_SECTOR[sector].toLowerCase()} · toca lo que está fugando; tocar de nuevo lo quita.`
+                : 'Toca el punto donde está la fuga: la barra, o el brazo, el tubing (blanco) o la manguera (amarilla) de cada vasija. Tocar de nuevo lo quita.'}
+            </small>
             {abierta.tipo === 'vasija' && (
               <DiagramaVasija
                 descarga={sector === 'descarga'} conTapa={RACKS_CON_TAPA.includes(rack)}
                 hay={(cod, lado) => hay(abierta.id, cod, lado)} tocar={(cod, lado) => tocar(abierta.id, cod, lado)}
               />
             )}
-            <div className={'insp-opciones' + (abierta.tipo === 'vasija' ? ' tres' : '')}>
-              {abierta.tipo === 'vasija'
-                ? itemsDeVasija(rack).flatMap((i) => (i.lados
+            {abierta.tipo === 'vasija' ? (
+              <div className="insp-opciones tres">
+                {itemsDeVasija(rack, sector).flatMap((i) => (i.lados
                   ? (['N', 'S'] as const).map((l) => ({ cod: i.cod, lado: l as LadoPieza, nombre: `${i.nombre} ${l === 'N' ? 'norte' : 'sur'}` }))
                   : [{ cod: i.cod, lado: '' as LadoPieza, nombre: i.nombre }])).map((o) => (
                     <button key={o.cod + o.lado} className={hay(abierta.id, o.cod, o.lado) ? 'on' : ''} onClick={() => tocar(abierta.id, o.cod, o.lado)}>
                       {o.nombre}
                     </button>
-                  ))
-                : ITEMS_MANIFOLD.map((i) => (
-                  <button key={i.cod} className={hay(abierta.id, i.cod, '', 'descarga') ? 'on' : ''} onClick={() => tocar(abierta.id, i.cod, '', 'descarga')}>
-                    {i.nombre}
-                  </button>
-                ))}
-            </div>
+                  ))}
+              </div>
+            ) : (
+              <>
+                <DiagramaManifold
+                  manifold={abierta.id}
+                  hay={(cod, v) => hay(v || abierta.id, cod, '', 'descarga')} tocar={(cod, v) => tocar(v || abierta.id, cod, '', 'descarga')}
+                />
+                {/* lo mismo en lista, por si es más cómodo que el dibujo */}
+                <div className="piezas insp-piezas-mf">
+                  <div className="pieza-fila">
+                    <b>Barra</b>
+                    <button className={'pieza-chip' + (hay(abierta.id, 'manifold', '', 'descarga') ? ' fuga' : '')} onClick={() => tocar(abierta.id, 'manifold', '', 'descarga')}>Manifold</button>
+                  </div>
+                  {vasijasDeManifold(abierta.id).map((v) => (
+                    <div className="pieza-fila" key={v.vasija}>
+                      <b>{v.vasija}</b>
+                      {PIEZAS_POR_VASIJA.map((i) => (
+                        <button key={i.cod} className={'pieza-chip' + (hay(v.vasija, i.cod, '', 'descarga') ? ' fuga' : '')} onClick={() => tocar(v.vasija, i.cod, '', 'descarga')}>
+                          {i.cod === 'manguera' ? 'Manguera' : i.nombre}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
             <button className="btn primary" style={{ marginTop: 12, width: '100%' }} onClick={() => setAbierta(null)}>Listo</button>
           </div>
         </HojaVisor>

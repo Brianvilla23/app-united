@@ -976,3 +976,10 @@ textarea { resize: vertical; }
 .firma-hoja { width: 100%; max-width: 560px; }
 .firma-hoja .firma-lienzo { aspect-ratio: 640 / 300; margin-top: 8px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .firma-botones { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 10px; }
+
+/* hoja del manifold en la inspección de fugas: diagrama + lista por vasija */
+.insp-manifold { max-width: 460px; }
+.insp-piezas-mf { margin-top: 8px; gap: 5px; }
+.insp-piezas-mf .pieza-fila { gap: 5px; }
+.insp-piezas-mf .pieza-fila b { width: 38px; }
+.insp-piezas-mf .pieza-chip { padding: 8px 2px; font-size: 11.5px; letter-spacing: -.1px; white-space: nowrap; min-width: 0; }

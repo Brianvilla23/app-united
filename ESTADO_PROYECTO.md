@@ -1576,3 +1576,30 @@ planificación. Pendiente de que Brayan decida si la abre.
 Prueba: `node screenshot_inspeccion_fugas.mjs <pauta.pdf>` (celular táctil,
 Supabase simulado). El zoom real no se puede simular en Chromium: la hoja se
 comprobó con un `visualViewport` simulado (zoom 3), no en un iPhone.
+
+## 57. Inspección de fugas — segunda vuelta: americana y manifold (20-12-2026)
+
+Brayan, mismo día, después de probar lo de la sección 56:
+
+1. **«Por el lado de alimentación no va la americana; en descarga va la
+   americana en vez de tapón.»** El centro de la vasija cambia según el lado:
+   tapón en alimentación, americana (hexágono) en descarga. La lista de abajo
+   sigue la misma regla (`itemsDeVasija(rack, sector)`), y el plano pinta el
+   centro de la vasija con la americana en descarga. La pauta no cambia: los
+   casilleros «Tapón» y «Americana» siguen los dos.
+2. **«Si hago un clic en un manifold me debe dar la opción de hacer clic en el
+   lugar de la fuga.»** Nuevo `DiagramaManifold.tsx`: la barra y, por cada
+   vasija que cuelga del manifold, su brazo, su tubing y su manguera, cada uno
+   con su recuadro de toque (42 × 52 px en un celular). Abajo queda la misma
+   lista por vasija.
+3. **«Eso amarillo es la manguera; haz un tubing blanco.»** La manguera va
+   amarilla, como en el plano de Planificación; el tubing (casillero
+   «Tubing-Bushing») es la pieza blanca entre el brazo y la manguera.
+
+**Cambio de datos:** el brazo, el tubing y la manguera ahora se guardan con la
+VASIJA como ubicación («L10~brazo~»), no con el manifold; la barra sigue con
+el id del manifold («LM2~manifold~»). `manifoldDe(h)` dice a qué manifold
+pertenece cada hallazgo (para el número del plano y los textos). En la pauta
+queda «Rack 03 - Brazo · DESC: B12»: la ubicación sale del diagrama, no a mano.
+No había ningún hallazgo de manifold marcado en producción, así que no hubo
+que migrar nada.

@@ -23,7 +23,7 @@ import { supabase } from './supabase'
 import { itemId, type ItemAvance, type LadoRack } from './types'
 import { semanaDe } from './planDatos'
 import { hoyISO, uuid } from './util'
-import { VENTEOS } from './actividades'
+import { MANIFOLDS, VENTEOS, vasijasDeManifold } from './actividades'
 
 export const HASH_FUGAS = '#fugas'
 export const esLinkFugas = (hash: string) => hash === HASH_FUGAS
@@ -82,11 +82,31 @@ export function nombreCasillero(pauta: string): string {
   return `${it.nombre} (casillero «${pauta}»)`
 }
 
-/** Los ítems que se pueden marcar en una vasija de ese rack. */
-export function itemsDeVasija(rack: number): ItemPauta[] {
-  return ITEMS.filter((i) => i.donde === 'vasija' && (i.cod !== 'tapa' || RACKS_CON_TAPA.includes(rack)))
+/** Los ítems que se pueden marcar en una vasija de ese rack, por ese lado.
+    En alimentación no hay americana; en descarga la americana va en vez del
+    tapón (Brayan, 20-12). */
+export function itemsDeVasija(rack: number, sector: LadoRack): ItemPauta[] {
+  const noVa = sector === 'descarga' ? 'tapon' : 'americana'
+  return ITEMS.filter((i) => i.donde === 'vasija' && i.cod !== noVa && (i.cod !== 'tapa' || RACKS_CON_TAPA.includes(rack)))
 }
 export const ITEMS_MANIFOLD = ITEMS.filter((i) => i.donde === 'manifold' && i.cod !== 'tapon_manifold')
+
+/** Lo que se marca POR VASIJA dentro de un manifold: su brazo, su
+    tubing-bushing y su manguera. La barra («manifold») es una por manifold.
+    Así la ubicación sale del diagrama («el brazo de la L10»), no a mano. */
+export const PIEZAS_POR_VASIJA = ITEMS_MANIFOLD.filter((i) => i.cod !== 'manifold')
+
+const MANIFOLD_DE_VASIJA = new Map<string, string>(
+  MANIFOLDS.flatMap((m) => vasijasDeManifold(m.id).map((v) => [v.vasija, m.id] as [string, string])),
+)
+
+/** A qué manifold pertenece un hallazgo de manifold; null si es de otra cosa.
+    La barra se guarda con el id del manifold («LM2»); el brazo, el tubing y la
+    manguera, con el de su vasija («L10»). */
+export function manifoldDe(h: { ubicacion: string; cod: string }): string | null {
+  if (ITEMS.find((i) => i.cod === h.cod)?.donde !== 'manifold') return null
+  return h.cod === 'manifold' ? h.ubicacion : MANIFOLD_DE_VASIJA.get(h.ubicacion) ?? h.ubicacion
+}
 
 /** Flange del colector: «FLANGE-A-medio» → { semiRack: 'A', pos: 'medio' }.
     El «FLANGE» a secas es de la primera versión (un solo botón por lado). */
@@ -115,7 +135,8 @@ export type LadoPieza = 'N' | 'S' | ''
 export interface Hallazgo {
   rack: number
   sector: LadoRack
-  /** Vasija («K14»), manifold («BC2»), venteo o «FLANGE». */
+  /** Vasija («K14»; también para el brazo, tubing y manguera de su manifold),
+      manifold («BC2», solo la barra), venteo o flange. */
   ubicacion: string
   cod: string
   lado: LadoPieza
