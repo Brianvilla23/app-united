@@ -8,7 +8,7 @@
     <script>
       // Levantamiento racks (07-12): quien entra por el link puede hacer zoom
       // con los dedos desde que abre la página. El resto de la app, sin zoom.
-      if (/^#(levantamiento|hidrolatina)\b/.test(location.hash)) {
+      if (/^#(levantamiento|hidrolatina|fugas)\b/.test(location.hash)) {
         document.querySelector('meta[name="viewport"]').content =
           'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=8.0, user-scalable=yes, viewport-fit=cover'
       }

@@ -1,0 +1,292 @@
+// Inspección de fugas semanal (pauta BHP 10001171346 «1W Mec Insp Vis Fugas
+// Racks EWS»), digital. Brayan, 20-12-2026:
+//  · registran los MECÁNICOS, tocando el diagrama: nada se escribe a mano;
+//  · verifica el SUPERVISOR, y firman todos con el dedo;
+//  · la pauta NO se toca: el PDF es el documento BHP original con la
+//    información cargada en sus casilleros (`pdfPauta.ts`).
+//
+// El estándar (lo escrito manda; el modo de falla sale del componente):
+//  · Piedmont ya no va: ahora es VICTAULIC (mismo MF3, mismo casillero);
+//  · «Pitting de vasija» (MF11); la TAPA solo existe en los racks 10, 11 y 12;
+//  · MF14 = Manguera de tubing; «Alta conductividad» no es fuga, es otro
+//    parámetro que se anota aparte.
+//
+// Los hallazgos van en `avance_item` (viajan con la cola sin señal), una
+// actividad por semana: `inspfuga:2026-W50`. Las firmas —que son una imagen de
+// la firma de la persona— van a una tabla que solo leen supervisión y
+// planificación (`sql/37`).
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from './db'
+import { encolar } from './sync'
+import { quienSoy } from './identidad'
+import { supabase } from './supabase'
+import { itemId, type ItemAvance, type LadoRack } from './types'
+import { semanaDe } from './planDatos'
+import { hoyISO, uuid } from './util'
+import { VENTEOS } from './actividades'
+
+export const HASH_FUGAS = '#fugas'
+export const esLinkFugas = (hash: string) => hash === HASH_FUGAS
+
+export const RACKS_EWS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+/** La tapa (MF9) solo va en los racks 10, 11 y 12 (Brayan, 20-12). */
+export const RACKS_CON_TAPA = [10, 11, 12]
+
+export type DondeSeMarca = 'vasija' | 'manifold' | 'rack'
+
+export interface ItemPauta {
+  cod: string
+  /** Como se llama en la app y en la planilla. */
+  nombre: string
+  /** Como viene impreso en la pauta BHP (no se toca). */
+  pauta: string
+  /** Modo de falla. Vacío = no es fuga (otro parámetro). */
+  mf: string
+  donde: DondeSeMarca
+  /** Tiene lado norte y sur. */
+  lados?: boolean
+}
+
+export const ITEMS: ItemPauta[] = [
+  { cod: 'tapon', nombre: 'Tapón', pauta: 'Tapón', mf: 'MF1', donde: 'vasija' },
+  { cod: 'canastillo', nombre: 'Canastillo', pauta: 'Canastillo', mf: 'MF2', donde: 'vasija' },
+  { cod: 'victaulic', nombre: 'Victaulic', pauta: 'Piedmont', mf: 'MF3', donde: 'vasija', lados: true },
+  { cod: 'sideport', nombre: 'Sideport', pauta: 'Sideport', mf: 'MF4', donde: 'vasija', lados: true },
+  { cod: 'americana', nombre: 'Americana', pauta: 'Americana', mf: 'MF5', donde: 'vasija' },
+  { cod: 'brazo', nombre: 'Brazo', pauta: 'Brazo', mf: 'MF6', donde: 'manifold' },
+  { cod: 'tubing', nombre: 'Tubing-Bushing', pauta: 'Tubing-Bushing', mf: 'MF7', donde: 'manifold' },
+  { cod: 'manifold', nombre: 'Manifold', pauta: 'Manifold', mf: 'MF8', donde: 'manifold' },
+  { cod: 'tapa', nombre: 'Tapa', pauta: 'Tapa', mf: 'MF9', donde: 'vasija' },
+  { cod: 'flange', nombre: 'Flange', pauta: 'Flange', mf: 'MF10', donde: 'rack' },
+  { cod: 'pitting', nombre: 'Pitting de vasija', pauta: 'Piting Vasija', mf: 'MF11', donde: 'vasija' },
+  { cod: 'venteo_alta', nombre: 'Venteo alta', pauta: 'Venteo Alta', mf: 'MF12', donde: 'rack' },
+  { cod: 'venteo_baja', nombre: 'Venteo baja', pauta: 'Venteo Baja', mf: 'MF13', donde: 'rack' },
+  { cod: 'tapon_manifold', nombre: 'Tapón de manifold', pauta: 'Tapon Manifold', mf: '', donde: 'manifold' },
+  // MF14 no tiene casillero propio en la pauta: se anota en el de Tubing-Bushing
+  { cod: 'manguera', nombre: 'Manguera de tubing', pauta: 'Tubing-Bushing', mf: 'MF14', donde: 'manifold' },
+  // no es fuga: otro parámetro. No va a la pauta.
+  { cod: 'alta_cond', nombre: 'Alta conductividad', pauta: '', mf: '', donde: 'vasija' },
+]
+export const itemDe = (cod: string) => ITEMS.find((i) => i.cod === cod)
+
+/** El casillero de la pauta con el nombre que se usa hoy: «Victaulic
+    (casillero Piedmont)». La pauta impresa no cambia. */
+export function nombreCasillero(pauta: string): string {
+  const it = ITEMS.find((i) => i.pauta === pauta && i.cod !== 'manguera')
+  if (!it || it.nombre.toLowerCase() === pauta.toLowerCase() || it.cod === 'tapon_manifold' || it.cod.startsWith('venteo')) return pauta
+  return `${it.nombre} (casillero «${pauta}»)`
+}
+
+/** Los ítems que se pueden marcar en una vasija de ese rack. */
+export function itemsDeVasija(rack: number): ItemPauta[] {
+  return ITEMS.filter((i) => i.donde === 'vasija' && (i.cod !== 'tapa' || RACKS_CON_TAPA.includes(rack)))
+}
+export const ITEMS_MANIFOLD = ITEMS.filter((i) => i.donde === 'manifold')
+
+// ------------------------------------------------------------------ semana
+
+/** «2026-W50»: la semana como la numera United (una atrás de la ISO). */
+export function semanaInspeccion(fecha = hoyISO()): string {
+  return `${fecha.slice(0, 4)}-${semanaDe(fecha)}`
+}
+
+export const actividadDe = (semana: string) => `inspfuga:${semana}`
+const ACT_RACK = 'inspfuga_rack'
+const ACT_FIRMA = 'inspfuga_firma'
+const ACT_CIERRE = 'inspfuga_cierre'
+
+// --------------------------------------------------------------- hallazgos
+
+export type LadoPieza = 'N' | 'S' | ''
+
+export interface Hallazgo {
+  rack: number
+  sector: LadoRack
+  /** Vasija («K14»), manifold («BC2»), venteo o «FLANGE». */
+  ubicacion: string
+  cod: string
+  lado: LadoPieza
+  quien: string
+  fecha: number
+}
+
+/** `ubicacion~cod~lado` dentro del `item`. */
+export const claveItem = (ubicacion: string, cod: string, lado: LadoPieza = '') => `${ubicacion}~${cod}~${lado}`
+
+function aHallazgo(f: ItemAvance): Hallazgo | null {
+  const [ubicacion, cod, lado] = f.item.split('~')
+  if (!ubicacion || !cod || !itemDe(cod)) return null
+  const d = f.datos as { quien?: string; fecha?: number }
+  return { rack: f.rack, sector: f.lado, ubicacion, cod, lado: (lado as LadoPieza) || '', quien: d.quien ?? f.creadoPor, fecha: d.fecha ?? f.createdAt }
+}
+
+export function useHallazgos(semana: string): Hallazgo[] {
+  const filas = useLiveQuery(
+    () => db.items.where('actividad').equals(actividadDe(semana)).toArray(), [semana],
+  )
+  return (filas ?? []).filter((f) => f.hecho).map(aHallazgo).filter((h): h is Hallazgo => h !== null)
+}
+
+export async function hallazgosDe(semana: string): Promise<Hallazgo[]> {
+  const filas = await db.items.where('actividad').equals(actividadDe(semana)).toArray()
+  return filas.filter((f) => f.hecho).map(aHallazgo).filter((h): h is Hallazgo => h !== null)
+}
+
+async function guardar(actividad: string, lado: LadoRack, rack: number, item: string, hecho: boolean, extra: Record<string, unknown> = {}) {
+  const yo = quienSoy()
+  const datos = { ...extra, quien: yo, fecha: Date.now() }
+  await db.items.put({
+    id: itemId(actividad, lado, rack, item), actividad, lado, rack, item,
+    hecho, datos, creadoPor: yo, createdAt: Date.now(), sincronizado: false,
+  })
+  await encolar('item_upsert', { actividad, lado, rack, item, hecho, datos, creado_por: yo })
+}
+
+export function marcarFuga(
+  semana: string, rack: number, sector: LadoRack, ubicacion: string, cod: string, lado: LadoPieza, hay: boolean,
+): Promise<void> {
+  return guardar(actividadDe(semana), sector, rack, claveItem(ubicacion, cod, lado), hay)
+}
+
+/** El venteo de la pauta según el del diagrama del outage. */
+export const codVenteo = (id: string) => (VENTEOS.find((v) => v.id === id)?.presion === 'baja' ? 'venteo_baja' : 'venteo_alta')
+
+// ------------------------------------------------- rack revisado y cierre
+
+export interface EstadoRonda {
+  /** rack → quién lo dio por revisado. */
+  revisados: Map<number, { quien: string; fecha: number }>
+  /** puesto (1-4) → mantenedor que ya firmó. */
+  firmas: Map<number, { nombre: string; inicial: string; fecha: number }>
+  enviada: { quien: string; fecha: number } | null
+}
+
+export function useRonda(semana: string): EstadoRonda {
+  const filas = useLiveQuery(
+    () => db.items.where('actividad').anyOf([ACT_RACK, ACT_FIRMA, ACT_CIERRE]).filter((f) => f.item.startsWith(semana)).toArray(),
+    [semana],
+  ) ?? []
+  const r: EstadoRonda = { revisados: new Map(), firmas: new Map(), enviada: null }
+  for (const f of filas) {
+    if (!f.hecho) continue
+    const d = f.datos as { quien?: string; fecha?: number; nombre?: string; inicial?: string }
+    const marca = { quien: d.quien ?? f.creadoPor, fecha: d.fecha ?? f.createdAt }
+    if (f.actividad === ACT_RACK) r.revisados.set(f.rack, marca)
+    else if (f.actividad === ACT_CIERRE) r.enviada = marca
+    else if (f.actividad === ACT_FIRMA) {
+      const puesto = Number(f.item.split('~')[1])
+      if (puesto >= 1 && puesto <= 4) r.firmas.set(puesto, { nombre: d.nombre ?? '', inicial: d.inicial ?? '', fecha: marca.fecha })
+    }
+  }
+  return r
+}
+
+export const marcarRevisado = (semana: string, rack: number, si: boolean) =>
+  guardar(ACT_RACK, 'alimentacion', rack, semana, si)
+
+export const enviarAVerificar = (semana: string, si: boolean) =>
+  guardar(ACT_CIERRE, 'alimentacion', 0, semana, si)
+
+export function iniciales(nombre: string): string {
+  return nombre.trim().split(/\s+/).filter(Boolean).map((p) => p[0]!.toUpperCase()).join('').slice(0, 4)
+}
+
+// ------------------------------------------------------------------ firmas
+
+export interface Firma {
+  rol: 'mantenedor' | 'supervisor'
+  puesto: number
+  nombre: string
+  inicial: string
+  /** PNG en data URL. */
+  firma: string
+  firmadoEn: string
+}
+
+/** Guarda la firma dibujada. Necesita señal: la imagen va directo a la tabla
+    protegida. En el celular queda solo la marca de que ese puesto ya firmó. */
+export async function guardarFirmaMantenedor(semana: string, puesto: number, nombre: string, firma: string): Promise<void> {
+  const inicial = iniciales(nombre)
+  const { error } = await supabase.from('fuga_firmas').insert({
+    id: uuid(), semana, rol: 'mantenedor', puesto, nombre: nombre.trim(), inicial, firma,
+  })
+  if (error) throw new Error(/failed to fetch|network/i.test(error.message) ? 'Sin señal: la firma necesita conexión. Inténtalo de nuevo.' : error.message)
+  await guardar(ACT_FIRMA, 'alimentacion', 0, `${semana}~${puesto}`, true, { nombre: nombre.trim(), inicial })
+}
+
+export const quitarFirmaMantenedor = (semana: string, puesto: number) =>
+  guardar(ACT_FIRMA, 'alimentacion', 0, `${semana}~${puesto}`, false)
+
+/** Solo supervisión y planificación: la última firma de cada puesto. */
+export async function traerFirmas(semana: string): Promise<Firma[]> {
+  const { data, error } = await supabase.from('fuga_firmas').select('*').eq('semana', semana).order('firmado_en')
+  if (error) throw new Error(error.message)
+  const ultimo = new Map<string, Firma>()
+  for (const r of data ?? []) {
+    ultimo.set(`${r.rol}-${r.puesto}`, {
+      rol: r.rol, puesto: Number(r.puesto), nombre: String(r.nombre ?? ''), inicial: String(r.inicial ?? ''),
+      firma: String(r.firma ?? ''), firmadoEn: String(r.firmado_en ?? ''),
+    })
+  }
+  return [...ultimo.values()]
+}
+
+// ------------------------------------------------------------ verificación
+
+export interface Verificacion {
+  semana: string
+  ot: string
+  /** `rack-casillero de la pauta` → N° de notificación (aviso). */
+  notificaciones: Record<string, string>
+  verificadoPor: string
+  verificadoEn: string
+}
+
+export async function traerVerificacion(semana: string): Promise<Verificacion | null> {
+  const { data, error } = await supabase.from('fuga_verificaciones').select('*').eq('semana', semana).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  return {
+    semana, ot: String(data.ot ?? ''), notificaciones: (data.notificaciones ?? {}) as Record<string, string>,
+    verificadoPor: String(data.verificado_por ?? ''), verificadoEn: String(data.verificado_en ?? ''),
+  }
+}
+
+export async function verificar(
+  semana: string, ot: string, notificaciones: Record<string, string>, nombre: string, firma: string,
+): Promise<void> {
+  const { error: e1 } = await supabase.from('fuga_firmas').insert({
+    id: uuid(), semana, rol: 'supervisor', puesto: 1, nombre: nombre.trim(), inicial: iniciales(nombre), firma,
+  })
+  if (e1) throw new Error(e1.message)
+  const { error } = await supabase.from('fuga_verificaciones').upsert({
+    semana, ot: ot.trim(), notificaciones, verificado_por: nombre.trim(), verificado_en: new Date().toISOString(),
+  })
+  if (error) throw new Error(error.message)
+}
+
+// --------------------------------------------------- la pauta en blanco
+
+const ID_PAUTA = '10001171346'
+
+export async function traerPlantilla(): Promise<Uint8Array | null> {
+  const { data, error } = await supabase.from('fuga_plantillas').select('pdf_base64').eq('id', ID_PAUTA).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data?.pdf_base64) return null
+  const bin = atob(String(data.pdf_base64))
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return bytes
+}
+
+/** Planificación sube UNA vez el PDF en blanco de la pauta. No va dentro de
+    la app publicada: es un documento controlado de BHP. */
+export async function subirPlantilla(archivo: File, quien: string): Promise<void> {
+  const bytes = new Uint8Array(await archivo.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  const { error } = await supabase.from('fuga_plantillas').upsert({
+    id: ID_PAUTA, pdf_base64: btoa(bin), subido_por: quien, subido_en: new Date().toISOString(),
+  })
+  if (error) throw new Error(error.message)
+}

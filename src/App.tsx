@@ -26,12 +26,14 @@ import PanelDocumentos from './PanelDocumentos'
 import Hidrolatina from './Hidrolatina'
 import PanelPlanta0 from './PanelPlanta0'
 import { esLinkLevantamiento } from './levantamientoHidro'
+import { esLinkFugas } from './fugasInsp'
+import InspeccionFugas from './InspeccionFugas'
 import { iniciarPgp } from './pgp'
 import { actividadesDe, type Actividad } from './actividades'
 import { fechaCorta, fechaLarga } from './fecha'
 
 type Vista = 'menu' | 'aviso' | 'andamio' | 'fugas' | 'tapas' | 'outage' | 'venteos' | 'actividad' | 'prueba' | 'ovalamiento'
-  | 'entrega' | 'planificacion' | 'guardados' | 'supervisores' | 'pgp' | 'documentos' | 'hidrolatina' | 'bicapas'
+  | 'entrega' | 'planificacion' | 'guardados' | 'supervisores' | 'pgp' | 'documentos' | 'hidrolatina' | 'bicapas' | 'inspfugas'
 
 /** Pantallas a las que solo se entra desde una actividad del outage: el rótulo
     del atrás lleva el nombre de la actividad y no el genérico de la pantalla. */
@@ -55,6 +57,7 @@ const TITULOS: Record<Vista, string> = {
   pgp: 'PGP',
   documentos: 'Check list y documentos',
   hidrolatina: 'Levantamiento racks',
+  inspfugas: 'Inspección de fugas',
   bicapas: 'Bicapa Planta 0',
 }
 
@@ -227,7 +230,7 @@ const esLinkBicapas = () => /^#bicapas($|[?&/])/.test(location.hash)
 export default function App() {
   // El link del levantamiento (…/#levantamiento) abre directo esa pantalla.
   // y el de Bicapa Planta 0 (…/#bicapas) abre esa, para cualquier persona y sin sesión.
-  const [vista, setVista] = useState<Vista>(() => esLinkLevantamiento(location.hash) ? 'hidrolatina' : esLinkBicapas() ? 'bicapas' : 'menu')
+  const [vista, setVista] = useState<Vista>(() => esLinkLevantamiento(location.hash) ? 'hidrolatina' : esLinkBicapas() ? 'bicapas' : esLinkFugas(location.hash) ? 'inspfugas' : 'menu')
   const [actAbierta, setActAbierta] = useState<Actividad | null>(null)
   // el rack que se está viendo: lo elige la tarjeta del menú
   const [rack, setRack] = useState(RACK_INICIAL)
@@ -248,7 +251,7 @@ export default function App() {
 
   // Entrando por el link, el atrás lleva al menú en vez de salir de la app.
   useEffect(() => {
-    if (esLinkLevantamiento(location.hash) || esLinkBicapas()) {
+    if (esLinkLevantamiento(location.hash) || esLinkBicapas() || esLinkFugas(location.hash)) {
       empujarCapa(() => { setVista('menu'); history.replaceState(null, '', location.pathname + location.search) })
     }
   }, [])
@@ -341,6 +344,7 @@ export default function App() {
         {vista === 'pgp' && <PanelPGP />}
         {vista === 'documentos' && <PanelDocumentos />}
         {vista === 'hidrolatina' && <Hidrolatina />}
+        {vista === 'inspfugas' && <InspeccionFugas onNombre={nombreDeCuenta} />}
         {vista === 'bicapas' && <PanelPlanta0 soloVer />}
       </main>
       <footer className="app-foot">

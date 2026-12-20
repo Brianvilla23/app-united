@@ -40,7 +40,7 @@ const VIEWPORT_CON_ZOOM =
 const VIEWPORT_SIN_ZOOM =
   'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover'
 
-function useZoomNativo() {
+export function useZoomNativo() {
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
     if (!meta) return

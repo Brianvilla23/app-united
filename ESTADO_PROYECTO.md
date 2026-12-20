@@ -1487,3 +1487,33 @@ rack 6». En `rackOutage.ts`, primero de la lista (outage en curso): EWS, manifo
 flexible, retiro de tapa simple. «Inspección interior Sideport» también en el 8
 (`racks: [3, 6, 8]`). Carguío SIN escaneo, como el 6 (`escaneoEnRacks: [3]`).
 Mismas 15 actividades que el Rack 6. Sin migración: `avance_item` separa por rack.
+
+## 53. Inspección de fugas digital — PRUEBA en el link `#fugas` (20-12-2026)
+Brayan: digitalizar la identificación de fugas: registrar en la app → pauta de
+mantención → verificación → PDF para la OT → base → informe del lunes. Reglas
+suyas: registran los mecánicos y verifica el supervisor; firma dibujada, de
+todos; ⛔ la pauta BHP NO se toca (solo se le carga la información); nada se
+escribe a mano, se selecciona del diagrama; Piedmont ahora es Victaulic (MF3);
+«Pitting de vasija»; Tapa solo en racks 10-11-12; MF14 = Manguera de tubing;
+Alta conductividad es otro parámetro (no fuga); venteos del diagrama del outage.
+- `src/fugasInsp.ts`: catálogo (`ITEMS`: cod, nombre, casillero de la pauta, MF),
+  semana United (`semanaInspeccion`), hallazgos en `avance_item` actividad
+  `inspfuga:<semana>` con item `ubicacion~cod~lado` (viaja sin señal), rack
+  revisado (`inspfuga_rack`), marca de firma (`inspfuga_firma`) y envío
+  (`inspfuga_cierre`); firmas, verificación y plantilla contra `sql/37`.
+- `src/InspeccionFugas.tsx`: 3 pasos. Registro (racks 1-12 · Alimentación /
+  Descarga / Manifold / Venteos y flange; hoja con las opciones al tocar),
+  Firmas (4 mantenedores, `Firma.tsx` recorta el trazo), Supervisor (con cuenta:
+  N° de aviso por casillero, OT, firma → recién ahí «Descargar la pauta»).
+- `src/pdfPauta.ts` + `src/pautaCampos.ts`: pdf-lib abre el PDF ORIGINAL y
+  escribe en los 168 casilleros (mapa sacado con PyMuPDF de la v2) y en la tabla
+  de firmas; lo que no cabe a 6,2 pt va a un anexo al final. Racks sin revisar
+  quedan en blanco; revisado sin fuga = «N».
+- `sql/37_inspeccion_fugas.sql` (YA APLICADA): `fuga_firmas` (anon solo inserta
+  mantenedor; leer = supervisión/planificación), `fuga_verificaciones`,
+  `fuga_plantillas` (el PDF en blanco en base64: lo sube Planificación una vez
+  desde el paso 3; NO va en el repo porque es documento controlado de BHP).
+- Pendiente: MF14 no tiene casillero (hoy se anota en Tubing-Bushing); «Tapón de
+  manifold» tiene casillero pero no MF; firmar exige señal; cargar la base
+  histórica y armar el informe del lunes; agente anti-repetidas; ponerlo en el menú.
+Prueba simulada: `node screenshot_inspeccion_fugas.mjs <pauta_en_blanco.pdf>`.

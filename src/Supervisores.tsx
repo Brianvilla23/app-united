@@ -146,7 +146,7 @@ function Tarjeta({ cuenta, rol }: { cuenta: Cuenta; rol: string }) {
 }
 
 /** Puerta de la carpeta: sin cuenta de supervisión o planificación no se pasa. */
-function Puerta({ children, onNombre }: { children: (cuenta: Cuenta, rol: string) => ReactNode; onNombre: (n: string) => void }) {
+export function Puerta({ children, onNombre }: { children: (cuenta: Cuenta, rol: string) => ReactNode; onNombre: (n: string) => void }) {
   const cuenta = useCuenta()
   const rol = cuenta.supervisor && cuenta.planificacion ? 'Supervisión y planificación'
     : cuenta.supervisor ? 'Supervisión'

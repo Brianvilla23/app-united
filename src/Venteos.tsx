@@ -130,12 +130,15 @@ export default function Venteos({ actividad }: { actividad: string }) {
 
 // El dibujo de los 6 venteos. Lo usan la pantalla y el PDF, que lo renderiza
 // tal cual: una sola fuente, igual que PlanoRack y PlanoManifolds.
-function PlanoVenteos({
-  hechoDe, onTocar, paraPdf = false,
+export function PlanoVenteos({
+  hechoDe, onTocar, paraPdf = false, colorOn = HECHO, bordeOn = '#15803d',
 }: {
   hechoDe: (v: Venteo) => boolean
   onTocar?: (v: Venteo) => void
   paraPdf?: boolean
+  /** La inspección de fugas lo usa en amarillo: marcado = fuga. */
+  colorOn?: string
+  bordeOn?: string
 }) {
   // Un panel por lado; dentro, un bloque por semi rack con sus venteos.
   const panel = (lado: LadoRack, y: number) => {
@@ -168,7 +171,7 @@ function PlanoVenteos({
                   >
                     {/* cuerpo del venteo: tubo vertical + válvula */}
                     <rect x={cx - 3.5} y={cy - 16} width={7} height={16} fill={GRIS} stroke={GRIS_BORDE} strokeWidth={0.8} />
-                    <circle cx={cx} cy={cy} r={13} fill={on ? HECHO : PENDIENTE} stroke={on ? '#15803d' : GRIS_BORDE} strokeWidth={2} />
+                    <circle cx={cx} cy={cy} r={13} fill={on ? colorOn : PENDIENTE} stroke={on ? bordeOn : GRIS_BORDE} strokeWidth={2} />
                     {on && <path d={`M ${cx - 5} ${cy} l 3.5 3.8 l 6.5 -7.5`} fill="none" stroke="#fff" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />}
                     <text x={cx} y={cy + 26} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#475569">
                       {v.presion}

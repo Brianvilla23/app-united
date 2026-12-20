@@ -902,3 +902,39 @@ textarea { resize: vertical; }
 .planta0-3d { position:absolute; inset:0; }
 .planta0-3d.escondido { visibility:hidden; pointer-events:none; }
 .planta0-marco.atras { visibility:hidden; }
+
+/* --- Inspección de fugas digital (20-12-2026) --- */
+.insp-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 12px; font-size: 12.5px; color: var(--muted); }
+.insp-estado b { font-size: 16px; color: var(--ink); margin-right: 3px; }
+.insp-chip { font-size: 11.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: #e2e8f0; color: #334155; }
+.insp-chip.espera { background: #fef3c7; color: #92400e; }
+.insp-chip.ok { background: #dcfce7; color: #166534; }
+.insp-pasos { margin: 10px 0; }
+.insp-pasos button, .insp-planos button { padding: 9px 4px; font-size: 12.5px; }
+.insp-planos { margin: 10px 0 8px; gap: 5px; }
+.insp .hidro-racks button { position: relative; }
+.insp .hidro-racks button.visto { border-color: #16a34a; }
+.insp .hidro-racks button.visto::after { content: '✓'; position: absolute; left: 3px; top: 0; font-size: 10px; color: #16a34a; }
+.insp-badge { position: absolute; top: -6px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #f0b400; color: #3b2a00; font-size: 10.5px; font-weight: 800; font-style: normal; line-height: 17px; text-align: center; }
+.insp-opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.insp-opciones button { padding: 13px 8px; border: 1.5px solid var(--border); border-radius: 11px; background: #f8fafc; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.insp-opciones button.on { background: #f0b400; border-color: #8a6d03; color: #2b1f00; }
+.insp-opciones button.violeta.on { background: #c4b5fd; border-color: #6d28d9; color: #2e1065; }
+.insp-lista { display: flex; flex-direction: column; gap: 8px; }
+.insp-sector { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: .5px; color: var(--muted); }
+.insp .mat-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; padding: 4px 6px 4px 9px; }
+.insp .mat-chip button { border: 0; background: rgba(0,0,0,.08); width: 20px; height: 20px; border-radius: 50%; font-size: 10px; cursor: pointer; color: inherit; }
+.insp .mat-chip.violeta { background: #ede9fe; border-color: #c4b5fd; color: #4c1d95; }
+.insp-revisado { width: 100%; margin-top: 14px; border-style: dashed; }
+.insp-revisado.on { border-style: solid; border-color: #16a34a; background: #f0fdf4; color: #166534; }
+.insp-pie { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+.insp-firma { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 13.5px; }
+.insp-firma.ok { border-color: #86efac; background: #f0fdf4; }
+.insp-firma input { flex: 1; min-width: 0; }
+.firma-lienzo { width: 100%; aspect-ratio: 600 / 220; border: 1.5px dashed #94a3b8; border-radius: 10px; background: #fff; touch-action: none; display: block; }
+.insp-firmaron { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.insp-firmaron div { border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 6px; text-align: center; }
+.insp-firmaron img { width: 100%; height: 54px; object-fit: contain; }
+.insp-firmaron small { display: block; font-size: 11px; color: var(--muted); }
+.insp-aviso { width: 104px !important; text-align: center; }
+.insp-semis { display: grid; grid-template-columns: 1fr 1fr; text-align: center; font-size: 13px; letter-spacing: .4px; color: var(--ink); margin: 0 0 4px; }
