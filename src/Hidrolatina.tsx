@@ -51,6 +51,20 @@ export function useZoomNativo() {
   }, [])
 }
 
+/** Mientras se firma NO puede haber zoom (Brayan, 20-12: «la firma no
+    funciona»). Con la pantalla ampliada el dedo arrastraba la página en vez de
+    dibujar. Al quitar el zoom el celular vuelve solo a tamaño normal; al cerrar
+    la firma se deja como estaba. */
+export function useSinZoomMientras() {
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+    if (!meta) return
+    const antes = meta.content
+    meta.content = VIEWPORT_SIN_ZOOM
+    return () => { meta.content = antes }
+  }, [])
+}
+
 function PlanoLibre({ children }: { children: ReactNode }) {
   // sin leyenda: el pellizco se entiende solo (Brayan, 07-12)
   return <div className="hidro-plano">{children}</div>

@@ -955,3 +955,24 @@ textarea { resize: vertical; }
 .insp-previa td b { color: #000; }
 .insp-previa tr.con td:first-child { color: #000; font-weight: 700; }
 .insp-previa tr.con { background: #fffbeb; }
+
+/* --- inspección de fugas: hoja a tamaño normal aunque haya zoom, diagrama de
+       vasija, flanges y firma a pantalla completa (20-12-2026) --- */
+.hoja-visor { z-index: 80; touch-action: none; overscroll-behavior: contain; }
+.hoja-visor .modal { max-height: 94%; touch-action: pan-y; overscroll-behavior: contain; }
+.hoja-visor.centrada { align-items: center; padding: 0 10px; }
+.hoja-visor.centrada .modal { border-radius: 18px; }
+.insp-hoja { padding-top: 12px; }
+.insp-vasija { display: block; width: 100%; max-width: 400px; height: auto; margin: 6px auto 0; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.insp-opciones.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.insp-opciones.tres button { padding: 9px 4px; font-size: 12.5px; line-height: 1.2; }
+.insp-vistas { margin: 0 0 8px; }
+.insp-flanges { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 8px 0 0; }
+.insp-flanges > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.insp-flanges button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 999px; background: #f8fafc; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.insp-flanges button i { width: 16px; height: 9px; border-radius: 2px; background: #111827; border: 1px solid #000; }
+.insp-flanges button.on { background: #fff4cc; border-color: #8a6d03; }
+.insp-flanges button.on i { background: #f0b400; border-color: #8a6d03; }
+.firma-hoja { width: 100%; max-width: 560px; }
+.firma-hoja .firma-lienzo { aspect-ratio: 640 / 300; margin-top: 8px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.firma-botones { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 10px; }

@@ -1532,3 +1532,47 @@ Prueba simulada: `node screenshot_inspeccion_fugas.mjs <pauta_en_blanco.pdf>`.
   · La pauta en blanco queda guardada como base (`fuga_plantillas`).
   · Pendiente: cambiar el diagrama de manifolds por el de la propuesta Comando
     MFH-V11 (40 manifolds con tipo A–I; falta confirmar orientación).
+
+## 56. Inspección de fugas — primer feedback real de Brayan (20-12-2026)
+
+Probó la pantalla en su iPhone y dio cinco observaciones. Qué se hizo:
+
+1. **«La firma no funciona».** Al servidor nunca le llegó una firma (revisado en
+   los registros de Supabase): fallaba el dibujo en el iPhone. La pantalla
+   permite zoom y, ampliada, el dedo arrastraba la página en vez de dejar trazo.
+   `Firma.tsx` se rehízo: se firma en una hoja a pantalla completa, sin zoom
+   mientras está abierta (`useSinZoomMientras` en `Hidrolatina.tsx`), y el trazo
+   se lee con los eventos de TOQUE (`touchstart`/`touchmove` con
+   `preventDefault`), no con pointer events. En Chromium con toque real la
+   versión vieja SÍ dibujaba: la falla es propia de iOS y **no se pudo
+   reproducir acá**; falta que Brayan confirme en su teléfono.
+2. **Recuadro gigante con zoom.** `visor.tsx` (`HojaVisor`): la hoja se ancla a
+   `visualViewport` y se achica por el factor del zoom, así sale completa y a
+   tamaño normal aunque el plano esté ampliado; al cerrar, el plano sigue donde
+   estaba. Dentro va `DiagramaVasija.tsx`: el dibujo de la vasija con cada pieza
+   tocable (tapón, canastillo, sideport N/S, victaulic N/S, americana, pitting,
+   y tapa solo en racks 10-12) más la lista de botones. En DESCARGA el norte va
+   a la izquierda (el plano va espejado); `PlanoRack` recibió `ladosEspejo`.
+   Además el plano entra mostrando UN semi rack (se ve al doble); «Todo» sigue.
+3. **Manifold:** misma hoja nueva; «Tapón de manifold» ya no se puede marcar
+   (el casillero sigue en la pauta, que no se toca).
+4. **Pauta cargada:** la pauta en blanco quedó en `fuga_plantillas` (subida por
+   una tabla de paso de un solo uso, ya borrada; md5 verificado). Con cuenta,
+   «Ver la pauta llena (PDF)» está en los pasos 2 y 3 en cualquier momento; sin
+   la firma del supervisor el archivo sale como «BORRADOR». Se quitó «Copiar el
+   link de esta pantalla».
+5. **Flanges:** van en el plano donde están en terreno (foto de Brayan): dos
+   por colector, uno al medio y uno abajo, negros; amarillos si fugan. Ids
+   `FLANGE-<A|B>-<medio|abajo>`; el `FLANGE` suelto de la primera versión se
+   sigue leyendo.
+
+De paso: en descarga, marcar el victaulic de la C16 rompía el plano
+(`copleX` buscaba el tramo en el plano de alimentación). Corregido.
+
+Sin cuenta el mecánico sigue viendo la vista previa en tabla, no el PDF: la
+pauta en blanco es documento controlado y solo la leen supervisión y
+planificación. Pendiente de que Brayan decida si la abre.
+
+Prueba: `node screenshot_inspeccion_fugas.mjs <pauta.pdf>` (celular táctil,
+Supabase simulado). El zoom real no se puede simular en Chromium: la hoja se
+comprobó con un `visualViewport` simulado (zoom 3), no en un iPhone.

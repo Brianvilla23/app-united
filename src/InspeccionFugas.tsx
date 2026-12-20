@@ -4,7 +4,9 @@
 //   3. VERIFICAR — el supervisor (con su cuenta) revisa, pone los N° de aviso,
 //                  firma, y recién ahí sale la pauta BHP en PDF.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import PlanoRack from './PlanoRack'
+import PlanoRack, { POS_FLANGE, idFlange } from './PlanoRack'
+import DiagramaVasija from './DiagramaVasija'
+import { HojaVisor } from './visor'
 import PlanoManifolds, { type EstadoManifold } from './PlanoManifolds'
 import { Puerta } from './Supervisores'
 import Firma from './Firma'
@@ -12,11 +14,11 @@ import { useZoomNativo } from './Hidrolatina'
 import { quienSoy } from './identidad'
 import { supabase } from './supabase'
 import { cuandoComentario } from './comentarios'
-import { MARCA_BORDE, type ComponenteFuga } from './rackLayout'
+import { MARCA_BORDE, ordenSemiRacks, type ComponenteFuga, type Vista } from './rackLayout'
 import { VENTEOS } from './actividades'
 import type { LadoRack } from './types'
 import {
-  ANEXO_MANGUERA, HASH_FUGAS, ITEMS, ITEMS_MANIFOLD, RACKS_EWS, codVenteo, enviarAVerificar, guardarFirmaMantenedor, guardarOt, hallazgosDe,
+  ANEXO_MANGUERA, ITEMS, ITEMS_MANIFOLD, RACKS_CON_TAPA, RACKS_EWS, codVenteo, enviarAVerificar, flangeDe, guardarFirmaMantenedor, guardarOt, hallazgosDe,
   inicialesDe, itemDe, itemsDeVasija, nombreCasillero, marcarFuga, marcarRevisado, quitarFirmaMantenedor, semanaInspeccion, subirPlantilla,
   traerFirmas, traerPlantilla, traerVerificacion, useHallazgos, useRonda, verificar,
   type Firma as FirmaGuardada, type Hallazgo, type LadoPieza, type Verificacion,
@@ -42,6 +44,8 @@ function describir(h: Hallazgo): string {
   const it = itemDe(h.cod)
   const lado = h.lado === 'N' ? ' norte' : h.lado === 'S' ? ' sur' : ''
   const v = VENTEOS.find((x) => x.id === h.ubicacion)
+  const f = flangeDe(h.ubicacion)
+  if (f) return `Semi rack ${f.semiRack} · Flange ${f.pos === 'medio' ? 'del medio' : 'de abajo'}`
   const donde = v ? `Semi rack ${v.semiRack}` : h.ubicacion === 'FLANGE' ? '' : h.ubicacion
   return `${donde ? donde + ' · ' : ''}${it?.nombre ?? h.cod}${lado}`
 }
@@ -113,7 +117,9 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
   const [rack, setRack] = useState(1)
   const [plano, setPlano] = useState<Plano>('alimentacion')
   const [abierta, setAbierta] = useState<{ tipo: 'vasija' | 'manifold'; id: string } | null>(null)
-  const [copiado, setCopiado] = useState('')
+  /** De a un semi rack el plano se ve al doble (Brayan, 20-12: «se ve muy
+      poco el diagrama»); «Todo» sigue a un toque. */
+  const [vista, setVista] = useState<Vista>('A')
 
   const delRack = useMemo(() => hallazgos.filter((h) => h.rack === rack), [hallazgos, rack])
   const sector: LadoRack = plano === 'alimentacion' ? 'alimentacion' : 'descarga'
@@ -142,10 +148,13 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
     return n ? { color: 'rgba(240,180,0,.5)', borde: MARCA_BORDE, numero: n } : undefined
   }
 
-  const copiar = async () => {
-    const link = location.origin + location.pathname + HASH_FUGAS
-    try { await navigator.clipboard.writeText(link); setCopiado('Link copiado') } catch { setCopiado(link) }
-  }
+  const flangesMarcados = useMemo(
+    () => new Set(delRack.filter((h) => h.sector === sector && h.cod === 'flange').map((h) => h.ubicacion)),
+    [delRack, sector],
+  )
+  // en descarga el plano va espejado: el B queda a la izquierda y se nombra primero
+  const semis = ordenSemiRacks(plano === 'descarga')
+  const semisALaVista = vista === 'todo' ? semis : [vista]
 
   const rev = revisados.get(rack)
   const nFugas = (r: number) => hallazgos.filter((h) => h.rack === r && itemDe(h.cod)?.mf).length
@@ -176,8 +185,14 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
           </div>
           {/* los venteos van ARRIBA del diagrama (Brayan, 20-12): alimentación
               tiene 2 de alta; descarga 4, 2 de alta y 2 de baja */}
-          <div className="insp-venteos">
-            {(plano === 'descarga' ? ['B', 'A'] : ['A', 'B']).map((sr) => (
+          <div className="seg insp-vistas" role="group" aria-label="Qué parte del rack se ve">
+            {semis.map((sr) => (
+              <button key={sr} className={vista === sr ? 'on' : ''} onClick={() => setVista(sr)}>Semi rack {sr}</button>
+            ))}
+            <button className={vista === 'todo' ? 'on' : ''} onClick={() => setVista('todo')}>Todo</button>
+          </div>
+          <div className="insp-venteos" style={vista === 'todo' ? undefined : { gridTemplateColumns: '1fr' }}>
+            {semisALaVista.map((sr) => (
               <div key={sr}>
                 {VENTEOS.filter((v) => v.lado === sector && v.semiRack === sr).map((v) => (
                   <button key={v.id} className={hay(v.id, codVenteo(v.id), '') ? 'on' : ''} onClick={() => tocar(v.id, codVenteo(v.id), '')}>
@@ -187,22 +202,28 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
               </div>
             ))}
           </div>
-          {/* como en el plano de Planificación: en descarga el B va a la izquierda */}
-          <div className="insp-semis">
-            <b>SEMI RACK {plano === 'descarga' ? 'B' : 'A'}</b>
-            <b>SEMI RACK {plano === 'descarga' ? 'A' : 'B'}</b>
-          </div>
+          {/* el rótulo del semi rack va en el mismo plano, arriba; en descarga
+              el B queda a la izquierda, como en el plano de Planificación */}
           <div className="hidro-plano">
             <PlanoRack
-              modo="fugas" vista="todo" espejo={plano === 'descarga'} tapaRec={new Map()}
-              porVasija={porVasija} colores={colores}
+              modo="fugas" vista={vista} espejo={plano === 'descarga'} tapaRec={new Map()}
+              porVasija={porVasija} colores={colores} ladosEspejo={plano === 'descarga'}
+              flanges={{ marcados: flangesMarcados, onTocar: (id) => tocar(id, 'flange', '') }}
               onVasija={(id) => setAbierta({ tipo: 'vasija', id })}
             />
           </div>
-          <div className="insp-opciones" style={{ gridTemplateColumns: '1fr' }}>
-            <button className={hay('FLANGE', 'flange', '') ? 'on' : ''} onClick={() => tocar('FLANGE', 'flange', '')}>
-              Flange · lado {NOMBRE_SECTOR[sector].toLowerCase()}
-            </button>
+          {/* los flanges también se pueden tocar acá: en el plano son chicos.
+              Van donde están en terreno: uno al medio del colector y uno abajo */}
+          <div className="insp-flanges">
+            {semisALaVista.map((sr) => (
+              <div key={sr}>
+                {POS_FLANGE.map((pos) => (
+                  <button key={pos} className={hay(idFlange(sr, pos), 'flange', '') ? 'on' : ''} onClick={() => tocar(idFlange(sr, pos), 'flange', '')}>
+                    <i /> Flange {pos === 'medio' ? 'del medio' : 'de abajo'}{vista === 'todo' ? ` · ${sr}` : ''}
+                  </button>
+                ))}
+              </div>
+            ))}
           </div>
         </>
       )}
@@ -262,19 +283,25 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
 
       <div className="insp-pie">
         <button className="btn primary" onClick={irAFirmas}>Terminar: firmar y enviar ›</button>
-        <button className="btn sm ghost" onClick={() => void copiar()}>Copiar el link de esta pantalla</button>
-        {copiado && <small className="hint">{copiado}</small>}
       </div>
 
       {abierta && (
-        <div className="modal-overlay">
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+        // pegada a lo que se ve: con el plano ampliado la hoja sale igual a
+        // tamaño normal y completa, y al cerrarla el plano sigue donde estaba
+        <HojaVisor>
+          <div className="modal insp-hoja">
             <div className="modal-head">
               <b>{abierta.tipo === 'vasija' ? `Vasija ${abierta.id}` : `Manifold ${abierta.id}`} · Rack {rack}</b>
-              <button className="modal-x" onClick={() => setAbierta(null)}>✕</button>
+              <button className="modal-x" aria-label="Cerrar" onClick={() => setAbierta(null)}>✕</button>
             </div>
             <small className="hint">Lado {NOMBRE_SECTOR[sector].toLowerCase()} · toca lo que está fugando; tocar de nuevo lo quita.</small>
-            <div className="insp-opciones">
+            {abierta.tipo === 'vasija' && (
+              <DiagramaVasija
+                descarga={sector === 'descarga'} conTapa={RACKS_CON_TAPA.includes(rack)}
+                hay={(cod, lado) => hay(abierta.id, cod, lado)} tocar={(cod, lado) => tocar(abierta.id, cod, lado)}
+              />
+            )}
+            <div className={'insp-opciones' + (abierta.tipo === 'vasija' ? ' tres' : '')}>
               {abierta.tipo === 'vasija'
                 ? itemsDeVasija(rack).flatMap((i) => (i.lados
                   ? (['N', 'S'] as const).map((l) => ({ cod: i.cod, lado: l as LadoPieza, nombre: `${i.nombre} ${l === 'N' ? 'norte' : 'sur'}` }))
@@ -289,10 +316,47 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
                   </button>
                 ))}
             </div>
-            <button className="btn primary" style={{ marginTop: 16, width: '100%' }} onClick={() => setAbierta(null)}>Listo</button>
+            <button className="btn primary" style={{ marginTop: 12, width: '100%' }} onClick={() => setAbierta(null)}>Listo</button>
           </div>
-        </div>
+        </HojaVisor>
       )}
+    </>
+  )
+}
+
+// ------------------------------------------------------------ la pauta PDF
+
+/** Arma la pauta BHP con lo que hay registrado y la entrega. Se puede mirar en
+    cualquier momento (Brayan, 20-12: «que aparezca la pauta ya rellenada»); la
+    que sirve para la OT es la que ya firmó el supervisor: la otra sale con
+    «BORRADOR» en el nombre. Necesita cuenta: la pauta en blanco es un documento
+    controlado y está guardada en privado. */
+function BotonPauta({ semana, ronda, definitiva, principal = false }: {
+  semana: string; ronda: ReturnType<typeof useRonda>; definitiva: boolean; principal?: boolean
+}) {
+  const [trabajando, setTrabajando] = useState(false)
+  const [error, setError] = useState('')
+  const bajar = async () => {
+    setTrabajando(true); setError('')
+    try {
+      const plantilla = await traerPlantilla()
+      if (!plantilla) throw new Error('No está la pauta en blanco en la base: avísale a Planificación.')
+      const [firmas, verificacion] = await Promise.all([traerFirmas(semana), traerVerificacion(semana)])
+      const bytes = await generarPauta({
+        plantilla, semana, hallazgos: await hallazgosDe(semana), revisados: ronda.revisados, firmas, verificacion,
+      })
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
+      const a = document.createElement('a')
+      a.href = url; a.download = (verificacion ? '' : 'BORRADOR ') + nombrePauta(semana); a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo generar el PDF.') } finally { setTrabajando(false) }
+  }
+  return (
+    <>
+      <button className={'btn' + (principal ? ' primary' : '')} disabled={trabajando} onClick={() => void bajar()}>
+        {trabajando ? 'Generando…' : definitiva ? 'Descargar la pauta (PDF)' : 'Ver la pauta llena (PDF)'}
+      </button>
+      {error && <p className="memb-aviso" style={{ flexBasis: '100%' }}>{error}</p>}
     </>
   )
 }
@@ -354,6 +418,8 @@ function Firmas({ semana, hallazgos, ronda, cerrada, irAVerificar }: {
   const [nombres, setNombres] = useState<Record<number, string>>({ 1: quienSoy() })
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
+  const [conCuenta, setConCuenta] = useState(false)
+  useEffect(() => { void supabase.auth.getSession().then(({ data }) => setConCuenta(!!data.session)) }, [])
 
   const firmar = async (puesto: number, png: string) => {
     setGuardando(true); setError('')
@@ -373,6 +439,11 @@ function Firmas({ semana, hallazgos, ronda, cerrada, irAVerificar }: {
         En TR e I van las iniciales de quienes firman abajo.
       </p>
       <VistaPrevia hallazgos={hallazgos} ronda={ronda} />
+      {conCuenta && (
+        <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <BotonPauta semana={semana} ronda={ronda} definitiva={cerrada} />
+        </div>
+      )}
 
       <h3 className="sec">N° de OT</h3>
       <input
@@ -398,7 +469,13 @@ function Firmas({ semana, hallazgos, ronda, cerrada, irAVerificar }: {
                 {!cerrada && <button className="btn sm ghost" onClick={() => void quitarFirmaMantenedor(semana, puesto)}>Quitar</button>}
               </div>
             ) : cerrada ? <span className="hint">Sin firma</span> : firmando === puesto ? (
-              <Firma guardando={guardando} onListo={(png) => void firmar(puesto, png)} onCancelar={() => setFirmando(null)} />
+              <>
+                <span className="hint">Firmando…</span>
+                <Firma
+                  titulo={`Firma de ${(nombres[puesto] ?? '').trim()}`} guardando={guardando}
+                  onListo={(png) => void firmar(puesto, png)} onCancelar={() => setFirmando(null)}
+                />
+              </>
             ) : (
               <div className="row" style={{ gap: 8 }}>
                 <input
@@ -474,22 +551,6 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
       await Promise.all([alVerificar(), cargar()])
       setAviso('Verificada. Ya puedes descargar la pauta.')
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo verificar.') } finally { setTrabajando(false) }
-  }
-
-  const descargar = async () => {
-    setTrabajando(true); setError('')
-    try {
-      const plantilla = await traerPlantilla()
-      if (!plantilla) throw new Error('Falta cargar la pauta en blanco.')
-      const [fs, ver] = await Promise.all([traerFirmas(semana), traerVerificacion(semana)])
-      const bytes = await generarPauta({
-        plantilla, semana, hallazgos: await hallazgosDe(semana), revisados: ronda.revisados, firmas: fs, verificacion: ver,
-      })
-      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
-      const a = document.createElement('a')
-      a.href = url; a.download = nombrePauta(semana); a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 5000)
-    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo generar el PDF.') } finally { setTrabajando(false) }
   }
 
   const subir = async (archivo: File | undefined) => {
@@ -576,20 +637,24 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
         </p>
       )}
       {firmando ? (
-        <Firma guardando={trabajando} texto="Verificar y firmar" onListo={(png) => void firmarYVerificar(png)} onCancelar={() => setFirmando(false)} />
+        <Firma
+          titulo={`Firma del supervisor · ${nombre}`} guardando={trabajando} texto="Verificar y firmar"
+          onListo={(png) => void firmarYVerificar(png)} onCancelar={() => setFirmando(false)}
+        />
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className={'btn' + (verificacion ? ' sm ghost' : ' primary')} disabled={!listo || trabajando} onClick={() => setFirmando(true)}>
             {verificacion ? 'Corregir avisos y firmar de nuevo' : `Firmar como ${nombre || 'supervisor'}`}
           </button>
-          {verificacion && (
-            <button className="btn primary" disabled={trabajando || hayPlantilla === false} onClick={() => void descargar()}>
-              {trabajando ? 'Generando…' : 'Descargar la pauta (PDF)'}
-            </button>
-          )}
+          {hayPlantilla !== false && <BotonPauta semana={semana} ronda={ronda} definitiva={!!verificacion} principal={!!verificacion} />}
         </div>
       )}
-      {!verificacion && <p className="hint">El PDF de la pauta se puede descargar recién cuando está firmada por los mantenedores y por el supervisor.</p>}
+      {!verificacion && (
+        <p className="hint">
+          La pauta llena se puede mirar en cualquier momento (sale como «BORRADOR»). La definitiva, para subir a la OT,
+          queda cuando firman los mantenedores y el supervisor.
+        </p>
+      )}
     </>
   )
 }

@@ -4,7 +4,7 @@
 // Lo que no cabe en un casillero sigue en un anexo al final.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import { ALTO_FILA, CAMPOS_PAUTA, COL, FIRMAS } from './pautaCampos'
-import { ANEXO_MANGUERA, ITEMS, itemDe, type Firma, type Hallazgo, type Verificacion } from './fugasInsp'
+import { ANEXO_MANGUERA, ITEMS, flangeDe, itemDe, type Firma, type Hallazgo, type Verificacion } from './fugasInsp'
 
 // Lo que carga la app va en NEGRITA y NEGRO (Brayan, 20-12)
 const NEGRO = rgb(0, 0, 0)
@@ -40,6 +40,8 @@ export function textoCasillero(hs: Hallazgo[]): string {
 
 function nombreUbic(u: string): string {
   if (u === 'FLANGE') return 'flange'
+  const f = flangeDe(u)
+  if (f) return `semi rack ${f.semiRack} ${f.pos}`
   const v = /^(alim|desc)-([AB])-(alta|baja)$/.exec(u)
   return v ? `semi rack ${v[2]}` : u
 }

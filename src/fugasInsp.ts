@@ -61,6 +61,8 @@ export const ITEMS: ItemPauta[] = [
   { cod: 'pitting', nombre: 'Pitting de vasija', pauta: 'Piting Vasija', mf: 'MF11', donde: 'vasija' },
   { cod: 'venteo_alta', nombre: 'Venteo alta', pauta: 'Venteo Alta', mf: 'MF12', donde: 'rack' },
   { cod: 'venteo_baja', nombre: 'Venteo baja', pauta: 'Venteo Baja', mf: 'MF13', donde: 'rack' },
+  // El casillero existe en la pauta (no se toca), pero NO se marca en la app:
+  // «el tapón de manifold debemos borrarlo porque no corresponde» (Brayan, 20-12).
   { cod: 'tapon_manifold', nombre: 'Tapón de manifold', pauta: 'Tapon Manifold', mf: '', donde: 'manifold' },
   // MF14 no tiene casillero en la pauta: va al ANEXO, identificada por rack
   // (Brayan, 20-12), y de ahí pasa a la base.
@@ -84,7 +86,14 @@ export function nombreCasillero(pauta: string): string {
 export function itemsDeVasija(rack: number): ItemPauta[] {
   return ITEMS.filter((i) => i.donde === 'vasija' && (i.cod !== 'tapa' || RACKS_CON_TAPA.includes(rack)))
 }
-export const ITEMS_MANIFOLD = ITEMS.filter((i) => i.donde === 'manifold')
+export const ITEMS_MANIFOLD = ITEMS.filter((i) => i.donde === 'manifold' && i.cod !== 'tapon_manifold')
+
+/** Flange del colector: «FLANGE-A-medio» → { semiRack: 'A', pos: 'medio' }.
+    El «FLANGE» a secas es de la primera versión (un solo botón por lado). */
+export function flangeDe(ubicacion: string): { semiRack: string; pos: string } | null {
+  const m = /^FLANGE-([AB])-(medio|abajo)$/.exec(ubicacion)
+  return m ? { semiRack: m[1], pos: m[2] } : null
+}
 
 // ------------------------------------------------------------------ semana
 

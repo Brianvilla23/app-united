@@ -3,7 +3,7 @@
 // sale exactamente igual que la pantalla y no se pueden desincronizar.
 import {
   FILAS, CELL, MY, R, cx, cy, ALTO,
-  runsPara, runsDibujo, celdasPara, semiRackEn, vistaDibujo,
+  runsDibujo, celdasPara, semiRackEn, vistaDibujo,
   POSTE1_X, POSTE2_X, POSTE_W,
   enVista, viewBoxPara,
   MARCA, MARCA_BORDE, PLOMO, PLOMO_BORDE,
@@ -26,9 +26,12 @@ export function cpl(key: string, x: number, y: number, on: boolean) {
   )
 }
 
-// posición del cople victaulic de una vasija hacia un lado (N = derecha, S = izquierda)
-function copleX(fila: string, col: number, lado: 'N' | 'S'): number {
-  const run = runsPara(fila).find((r) => r.includes(col))!
+// posición del cople victaulic de una vasija hacia un costado del DIBUJO
+// ('N' = derecha, 'S' = izquierda). `col` es la posición dibujada: con el
+// plano espejado (descarga) los tramos son los del dibujo, no los de
+// alimentación (la C16 se dibuja en la posición 1 y antes no encontraba tramo).
+function copleX(fila: string, col: number, lado: 'N' | 'S', espejo = false): number {
+  const run = runsDibujo(fila, espejo).find((r) => r.includes(col)) ?? [col]
   const i = run.indexOf(col)
   if (lado === 'N') {
     const next = run[i + 1]
@@ -55,11 +58,25 @@ export interface PlanoRackProps {
   sideports?: Map<string, { norte: string; sur: string }>
   /** true cuando se dibuja para el PDF: sin cursor ni handlers */
   paraPdf?: boolean
+  /** Inspección de fugas: con el plano espejado (descarga) el NORTE queda a la
+      izquierda, porque el rack se mira desde el otro extremo. */
+  ladosEspejo?: boolean
+  /** Inspección de fugas: los flanges del colector vertical de cada semi rack,
+      uno al medio y uno abajo (foto de Brayan, 20-12). `id` =
+      `FLANGE-<semi rack>-<medio|abajo>`. */
+  flanges?: { marcados: Set<string>; onTocar?: (id: string) => void }
 }
+
+/** Dónde va cada flange sobre el colector (poste) del semi rack. */
+export const POS_FLANGE = ['medio', 'abajo'] as const
+export const idFlange = (semiRack: 'A' | 'B', pos: typeof POS_FLANGE[number]) => `FLANGE-${semiRack}-${pos}`
 
 export default function PlanoRack({
   modo, vista, espejo, tapaRec, porVasija, onVasija, hechos, colores, sideports, paraPdf = false,
+  ladosEspejo = false, flanges,
 }: PlanoRackProps) {
+  // costado del dibujo donde cae cada lado real de la vasija
+  const der = ladosEspejo ? 'S' : 'N', izq = ladosEspejo ? 'N' : 'S'
   const vb = viewBoxPara(vista, espejo)
   const vDib = vistaDibujo(vista, espejo)
   const celdasVista = celdasPara(espejo).filter((c) => enVista(vDib, c.col))
@@ -135,10 +152,10 @@ export default function PlanoRack({
             {/* En el PDF la etiqueta va más grande: el plano se imprime reducido
                 y con 10.5 quedaba al límite de lo legible. */}
             <text x={x} y={y + 4.5} textAnchor="middle" fontSize={paraPdf ? 13.5 : 10.5} fontWeight={700} fill={tc ? tc.texto : '#0f172a'}>{celda.id}</text>
-            {modo === 'fugas' && set?.has('UN') && cpl(`un${celda.id}`, copleX(celda.fila, celda.col, 'N') - 3, y, true)}
-            {modo === 'fugas' && set?.has('US') && cpl(`us${celda.id}`, copleX(celda.fila, celda.col, 'S') - 3, y, true)}
-            {modo === 'fugas' && set?.has('SN') && <circle cx={x + R} cy={y} r={4.6} fill={MARCA} stroke={MARCA_BORDE} strokeWidth={1} />}
-            {modo === 'fugas' && set?.has('SS') && <circle cx={x - R} cy={y} r={4.6} fill={MARCA} stroke={MARCA_BORDE} strokeWidth={1} />}
+            {modo === 'fugas' && set?.has(`U${der}`) && cpl(`ud${celda.id}`, copleX(celda.fila, celda.col, 'N', espejo) - 3, y, true)}
+            {modo === 'fugas' && set?.has(`U${izq}`) && cpl(`ui${celda.id}`, copleX(celda.fila, celda.col, 'S', espejo) - 3, y, true)}
+            {modo === 'fugas' && set?.has(`S${der}`) && <circle cx={x + R} cy={y} r={4.6} fill={MARCA} stroke={MARCA_BORDE} strokeWidth={1} />}
+            {modo === 'fugas' && set?.has(`S${izq}`) && <circle cx={x - R} cy={y} r={4.6} fill={MARCA} stroke={MARCA_BORDE} strokeWidth={1} />}
             {/* las dos sideport, una a cada costado de la vasija */}
             {sideports && (() => {
               const sp = sideports.get(celda.id)
@@ -155,6 +172,33 @@ export default function PlanoRack({
           </g>
         )
       })}
+
+      {/* flanges del colector: negros como en terreno, amarillos si fugan */}
+      {flanges && ([['izq', POSTE1_X, 'A'], ['der', POSTE2_X, 'B']] as const)
+        .filter(([, , mitad]) => vDib === 'todo' || vDib === mitad)
+        .flatMap(([lado, px]) => POS_FLANGE.map((pos) => {
+          const id = idFlange(semiRackEn(lado, espejo), pos)
+          const on = flanges.marcados.has(id)
+          const xc = px + POSTE_W / 2
+          const yc = pos === 'medio' ? MY + Math.floor(FILAS.length / 2) * CELL : MY + FILAS.length * CELL + 15
+          const relleno = on ? MARCA : '#111827', borde = on ? MARCA_BORDE : '#000'
+          return (
+            <g
+              key={id} data-flange={id}
+              onClick={flanges.onTocar ? () => flanges.onTocar!(id) : undefined}
+              style={paraPdf ? undefined : { cursor: 'pointer' }}
+            >
+              {/* zona de toque generosa: el flange dibujado es chico */}
+              <rect x={xc - 30} y={yc - 20} width={60} height={40} fill="transparent" />
+              {on && <rect x={xc - 24} y={yc - 13} width={48} height={26} rx={6} fill="rgba(240,180,0,.28)" stroke={MARCA_BORDE} strokeWidth={1} />}
+              <rect x={xc - 18} y={yc - 7.5} width={36} height={6.5} rx={1.5} fill={relleno} stroke={borde} strokeWidth={0.8} />
+              <rect x={xc - 18} y={yc + 1} width={36} height={6.5} rx={1.5} fill={relleno} stroke={borde} strokeWidth={0.8} />
+              {[-14, 14].map((dx) => (
+                <rect key={dx} x={xc + dx - 1.6} y={yc - 10} width={3.2} height={20} rx={1} fill={relleno} stroke={borde} strokeWidth={0.6} />
+              ))}
+            </g>
+          )
+        }))}
     </svg>
   )
 }
