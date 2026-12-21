@@ -1603,3 +1603,10 @@ pertenece cada hallazgo (para el número del plano y los textos). En la pauta
 queda «Rack 03 - Brazo · DESC: B12»: la ubicación sale del diagrama, no a mano.
 No había ningún hallazgo de manifold marcado en producción, así que no hubo
 que migrar nada.
+
+**21-12 — sector del supervisor.** Brayan, mirando el paso 3: «aquí debe ir un
+sector donde salga el nombre del supervisor y su firma». En «Verificar y
+firmar» va ahora un recuadro (`.insp-supervisor`) con el nombre a la izquierda
+y la firma a la derecha: vacío dice «Toca aquí para firmar» (abre la misma
+hoja de firma); firmado muestra la firma y cuándo. La firma del supervisor
+salió de la grilla de arriba, que queda solo para los mantenedores.

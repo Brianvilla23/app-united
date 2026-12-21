@@ -609,7 +609,7 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
         </div>
       )}
 
-      <h3 className="sec">Firmaron</h3>
+      <h3 className="sec">Firmaron los mantenedores</h3>
       {mantenedores.length === 0
         ? <p className="hint">Ningún mantenedor ha firmado todavía.</p>
         : (
@@ -620,12 +620,6 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
                 <small>Mantenedor {f.puesto} · {f.nombre}</small>
               </div>
             ))}
-            {supervisor && (
-              <div>
-                <img src={supervisor.firma} alt={`Firma de ${supervisor.nombre}`} />
-                <small>Supervisor · {supervisor.nombre}</small>
-              </div>
-            )}
           </div>
         )}
       {!ronda.enviada && <p className="memb-aviso">Los mantenedores todavía no la envían a verificación (paso 2).</p>}
@@ -659,11 +653,25 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
       <input value={ot} inputMode="numeric" placeholder="Ej. 460175067" onChange={(e) => setOt(e.target.value)} />
 
       <h3 className="sec">{verificacion ? 'Verificada' : 'Verificar y firmar'}</h3>
-      {verificacion && (
-        <p className="entrega-ok">
-          ✓ Verificada por {verificacion.verificadoPor} · {cuandoComentario(verificacion.verificadoEn)}
-        </p>
-      )}
+      {/* el sector del supervisor: su nombre y su firma, a la vista (Brayan, 21-12) */}
+      <div className={'insp-supervisor' + (supervisor ? ' ok' : '')}>
+        <div>
+          <small>Supervisor</small>
+          <b>{supervisor?.nombre || nombre || 'Sin nombre'}</b>
+          <span>
+            {supervisor
+              ? `✓ Firmó el ${cuandoComentario(verificacion?.verificadoEn || supervisor.firmadoEn)}`
+              : listo ? 'Falta tu firma' : 'Firma cuando los mantenedores la envíen (paso 2)'}
+          </span>
+        </div>
+        {supervisor
+          ? <img src={supervisor.firma} alt={`Firma de ${supervisor.nombre}`} />
+          : (
+            <button className="insp-supervisor-vacia" disabled={!listo || trabajando} onClick={() => setFirmando(true)}>
+              {listo ? 'Toca aquí para firmar' : 'Sin firma'}
+            </button>
+          )}
+      </div>
       {firmando ? (
         <Firma
           titulo={`Firma del supervisor · ${nombre}`} guardando={trabajando} texto="Verificar y firmar"

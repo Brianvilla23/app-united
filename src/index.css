@@ -983,3 +983,16 @@ textarea { resize: vertical; }
 .insp-piezas-mf .pieza-fila { gap: 5px; }
 .insp-piezas-mf .pieza-fila b { width: 38px; }
 .insp-piezas-mf .pieza-chip { padding: 8px 2px; font-size: 11.5px; letter-spacing: -.1px; white-space: nowrap; min-width: 0; }
+
+/* el sector del supervisor en el paso 3: nombre a la izquierda, firma a la derecha */
+.insp-supervisor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 12px; align-items: center; padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.insp-supervisor.ok { border-color: #86efac; background: #f0fdf4; }
+.insp-supervisor > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.insp-supervisor small { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.insp-supervisor b { font-size: 16px; color: var(--ink); overflow-wrap: anywhere; }
+.insp-supervisor span { font-size: 12.5px; color: var(--muted); }
+.insp-supervisor.ok span { color: #15803d; font-weight: 700; }
+.insp-supervisor img, .insp-supervisor-vacia { width: 100%; height: 84px; border-radius: 10px; background: #fff; }
+.insp-supervisor img { object-fit: contain; border: 1px solid var(--border); padding: 4px; }
+.insp-supervisor-vacia { border: 1.5px dashed #94a3b8; font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.insp-supervisor-vacia:disabled { color: var(--muted); cursor: default; }
