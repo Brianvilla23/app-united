@@ -17,6 +17,22 @@ const tablas = {
   fuga_firmas: [], fuga_verificaciones: [], avance_item: [],
   fuga_plantillas: [{ id: '10001171346', pdf_base64: fs.readFileSync(PAUTA).toString('base64') }],
 }
+// una semana ANTERIOR que quedó a medias (sin el supervisor): la app debe avisar
+// que quedó sin cerrar y no mezclarla con la de esta semana (21-12)
+const semanaDe = (fecha) => {
+  const d = new Date(fecha + 'T12:00:00'); const jueves = new Date(d)
+  jueves.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7))
+  const enero = new Date(jueves.getFullYear(), 0, 4)
+  const iso = 1 + Math.round(((jueves.getTime() - enero.getTime()) / 86400000 - 3 + ((enero.getDay() + 6) % 7)) / 7)
+  return 'W' + String(Math.max(1, iso - 1)).padStart(2, '0')
+}
+const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const hace7 = new Date(Date.now() - 7 * 864e5)
+const ANTERIOR = `${local(hace7).slice(0, 4)}-${semanaDe(local(hace7))}`
+tablas.avance_item.push(
+  { actividad: `inspfuga:${ANTERIOR}`, lado: 'alimentacion', rack: 2, item: 'C4~canastillo~', hecho: true, datos: { quien: 'Pedro Soto', fecha: hace7.getTime() }, creado_por: 'Pedro Soto', created_at: hace7.toISOString() },
+  { actividad: 'inspfuga_firma', lado: 'alimentacion', rack: 0, item: `${ANTERIOR}~1`, hecho: true, datos: { nombre: 'Pedro Soto', inicial: 'PS' }, creado_por: 'Pedro Soto', created_at: hace7.toISOString() },
+)
 const escrituras = []
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true, hasTouch: true, isMobile: true })
@@ -238,7 +254,7 @@ await page.locator('.insp-trabajo-quitar').getByRole('button', { name: 'No' }).c
 // el borrador no se pierde al salir del paso 3 y volver
 await page.locator('.insp-pasos button').nth(1).click(); await espera(400)
 await page.locator('.insp-pasos button').nth(2).click(); await espera(800)
-console.log('Al volver al paso 3 siguen:', await page.locator('.insp-trabajo').count(), 'trabajos | 2° daño:', (await page.locator('.insp-trabajo textarea').nth(2).inputValue()).slice(0, 30), '| nombre del supervisor:', await page.locator('.insp-supervisor-nombre').inputValue())
+console.log('Al volver al paso 3 siguen:', await page.locator('.insp-trabajo').count(), 'trabajos | 2° daño:', (await page.locator('.insp-trabajo textarea').nth(2).inputValue()).slice(0, 30), '| nombre del supervisor:', await page.locator('.insp-supervisor-nombre').inputValue(), '| 1er N° de aviso:', await page.locator('.insp-aviso').first().inputValue())
 await page.locator('.insp-trabajo').first().scrollIntoViewIfNeeded(); await page.screenshot({ path: 'shot_fugas_11_trabajo_adicional.png' })
 // la pauta llena se puede mirar ANTES de firmar: sale como borrador
 const [borrador] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: /Ver la pauta llena/ }).click()])
@@ -261,6 +277,25 @@ console.log('PDF:', bajada.suggestedFilename(), fs.statSync('prueba_pauta_fugas.
 // con cuenta, el paso 2 también ofrece la pauta
 await page.locator('.insp-pasos button').nth(1).click(); await espera(500)
 console.log('Con cuenta, ¿se ofrece el PDF en el paso 2?', await page.getByRole('button', { name: /pauta.*PDF/ }).count() > 0)
+// --- la semana anterior que quedó sin cerrar
+await page.evaluate(() => window.scrollTo(0, 0)); await espera(300)
+const pend = page.locator('.insp-pendiente')
+console.log('Aviso de semana sin cerrar:', await pend.count() ? (await pend.first().innerText()).replace(/\s+/g, ' ') : 'NO APARECE')
+await page.screenshot({ path: 'shot_fugas_12_pendiente.png' })
+await pend.first().getByRole('button', { name: /Abrir la/ }).click(); await espera(900)
+console.log('Al abrirla:', (await page.locator('.insp-anterior').innerText()).replace(/\s+/g, ' '), '| estado:', (await page.locator('.insp-estado').innerText()).replace(/\s+/g, ' '))
+console.log('¿Se mezcla con esta semana? fugas que muestra:', (await page.locator('.insp-estado b').first().innerText()))
+await page.locator('.insp-pasos button').nth(2).click(); await espera(900)
+await page.getByRole('button', { name: /Anular esta inspección/ }).click(); await espera(200)
+console.log('Confirmación al anular:', (await page.locator('.borrar-confirma').last().innerText()).replace(/\s+/g, ' '))
+await page.getByRole('button', { name: 'Sí, anular' }).click(); await espera(1200)
+console.log('Después de anular:', (await page.locator('.insp-estado .insp-chip').innerText()), '|', (await page.locator('p.memb-aviso').first().innerText()).replace(/\s+/g, ' '))
+await page.getByRole('button', { name: /Volver a esta semana/ }).click(); await espera(1000)
+console.log('Al volver, ¿sigue el aviso de semana sin cerrar?', await page.locator('.insp-pendiente').count() > 0)
+console.log('Cierre de esta semana:', (await page.locator('p.entrega-ok', { hasText: 'parte en blanco' }).first().innerText()).replace(/\s+/g, ' '))
+await page.locator('.insp-semanas summary').click(); await espera(200)
+console.log('Semanas anteriores:', (await page.locator('.insp-semanas').innerText()).replace(/\s+/g, ' '))
+await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: 'shot_fugas_13_cerrada.png' })
 console.log('Hallazgos subidos:', tablas.avance_item.filter((x) => String(x.actividad).startsWith('inspfuga:') && x.hecho).length)
 for (const e of escrituras) console.log('  ', e)
 await browser.close(); await server.close()

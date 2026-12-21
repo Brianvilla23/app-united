@@ -1618,3 +1618,10 @@ salió de la grilla de arriba, que queda solo para los mantenedores.
 - Bajo la tabla de avisos, una línea dice qué iniciales van en TR e I.
 - El archivo se llama «Pauta de inspección Fuga EWS 2026-W51.pdf» (con «BORRADOR » adelante si falta la firma del supervisor); el borrador ya muestra lo que el supervisor tiene escrito.
 - Ejemplos en gris dentro de cada cuadro (Brayan: «un ejemplo transparente, eso ayuda mucho»).
+
+## 59. Inspección de fugas — cierre de la semana, TR/I según la pauta y cuenta que firma (21-12-2026)
+- **Cada inspección es de su semana** (cambia el lunes). Al verificarla el supervisor, la app lo dice: «Inspección cerrada… La de la semana siguiente parte en blanco el lunes dd-mm». La semana nueva parte sin nada de la anterior.
+- **No queda dando vuelta la anterior**: si una semana de las últimas 8 tiene algo registrado y nadie la cerró, sale un aviso amarillo «Quedó sin cerrar la inspección de la semana …» con «Abrir». Se termina ahí (firmas y supervisor) o el supervisor/Planificación la **anula** («no se hizo», con confirmación): queda cerrada sin pauta. Abajo, «Semanas anteriores» con su estado para volver a abrirlas (y bajar su pauta).
+- **TR e I** según las instrucciones de la propia pauta (TR = Trabajo Requerido, Sí/No; I = Iniciales) y la regla de Brayan: TR «S» solo donde se anotó N° de aviso para ese rack e ítem; si no, «N/A». I = iniciales de todos los mantenedores («DL/IC»). Antes TR llevaba iniciales.
+- **Cuenta que firma**: `fuga_firmas.cuenta` la pone la base sola (trigger, no se puede escribir otra); se ve bajo el nombre del supervisor. No va en `fuga_verificaciones` (se lee sin cuenta). `sql/40_fugas_cierre_y_cuenta.sql` (aplicada), también `fuga_verificaciones.anulada`.
+- La OT y los N° de aviso del supervisor quedan como borrador hasta firmar (antes se perdían al cambiar de paso).

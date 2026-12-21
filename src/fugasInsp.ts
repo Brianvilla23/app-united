@@ -122,6 +122,26 @@ export function semanaInspeccion(fecha = hoyISO()): string {
   return `${fecha.slice(0, 4)}-${semanaDe(fecha)}`
 }
 
+/** Cada inspección es de SU semana: al empezar la semana nueva (lunes) la app
+    parte en blanco y la anterior queda guardada con su pauta. */
+export function semanasAnteriores(n = 8, fecha = hoyISO()): string[] {
+  const out: string[] = []
+  const d = new Date(fecha + 'T12:00:00')
+  for (let k = 1; k <= n; k++) {
+    const f = new Date(d); f.setDate(d.getDate() - 7 * k)
+    const sem = semanaInspeccion(f.toISOString().slice(0, 10))
+    if (!out.includes(sem)) out.push(sem)
+  }
+  return out
+}
+
+/** «lunes 28-12»: cuándo parte en blanco la inspección de la semana siguiente. */
+export function proximoLunes(fecha = hoyISO()): string {
+  const d = new Date(fecha + 'T12:00:00')
+  d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7))
+  return `lunes ${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
 export const actividadDe = (semana: string) => `inspfuga:${semana}`
 const ACT_RACK = 'inspfuga_rack'
 const ACT_FIRMA = 'inspfuga_firma'
@@ -197,9 +217,35 @@ export interface EstadoRonda {
   ot: string
 }
 
+/** El ítem de rack revisado, cierre y OT es la semana; el de firma, «semana~puesto». */
+const semanaDelItem = (item: string) => item.split('~')[0]
+
+/** Lo que hay registrado en cada semana con datos (para no dejar ninguna
+    «dando vuelta»): fugas marcadas, racks revisados, firmas y si se envió. */
+export interface ResumenSemana { fugas: number; revisados: number; firmas: number; enviada: boolean }
+
+export function useSemanasConDatos(): Map<string, ResumenSemana> {
+  const filas = useLiveQuery(() => db.items.where('actividad').startsWith('inspfuga').toArray(), []) ?? []
+  const m = new Map<string, ResumenSemana>()
+  const de = (sem: string) => {
+    let r = m.get(sem)
+    if (!r) { r = { fugas: 0, revisados: 0, firmas: 0, enviada: false }; m.set(sem, r) }
+    return r
+  }
+  for (const f of filas) {
+    if (!f.hecho) continue
+    if (f.actividad.startsWith('inspfuga:')) { if (itemDe(f.item.split('~')[1] ?? '')?.mf) de(f.actividad.slice(9)).fugas++; continue }
+    const sem = semanaDelItem(f.item)
+    if (f.actividad === ACT_RACK) de(sem).revisados++
+    else if (f.actividad === ACT_FIRMA) de(sem).firmas++
+    else if (f.actividad === ACT_CIERRE) de(sem).enviada = true
+  }
+  return m
+}
+
 export function useRonda(semana: string): EstadoRonda {
   const filas = useLiveQuery(
-    () => db.items.where('actividad').anyOf([ACT_RACK, ACT_FIRMA, ACT_CIERRE, ACT_OT]).filter((f) => f.item.startsWith(semana)).toArray(),
+    () => db.items.where('actividad').anyOf([ACT_RACK, ACT_FIRMA, ACT_CIERRE, ACT_OT]).filter((f) => semanaDelItem(f.item) === semana).toArray(),
     [semana],
   ) ?? []
   const r: EstadoRonda = { revisados: new Map(), firmas: new Map(), enviada: null, ot: '' }
@@ -246,6 +292,9 @@ export interface Firma {
   /** PNG en data URL. */
   firma: string
   firmadoEn: string
+  /** Con qué cuenta se firmó: la pone la base, no el celular (vacía para los
+      mantenedores, que firman sin cuenta). */
+  cuenta: string
 }
 
 /** Guarda la firma dibujada. Funciona SIN señal (Brayan, 20-12: «para que no
@@ -271,7 +320,7 @@ export async function traerFirmas(semana: string): Promise<Firma[]> {
   for (const r of data ?? []) {
     ultimo.set(`${r.rol}-${r.puesto}`, {
       rol: r.rol, puesto: Number(r.puesto), nombre: String(r.nombre ?? ''), inicial: String(r.inicial ?? ''),
-      firma: String(r.firma ?? ''), firmadoEn: String(r.firmado_en ?? ''),
+      firma: String(r.firma ?? ''), firmadoEn: String(r.firmado_en ?? ''), cuenta: String(r.cuenta ?? ''),
     })
   }
   return [...ultimo.values()]
@@ -316,17 +365,41 @@ export interface Verificacion {
   trabajos: TrabajoAdicional[]
   verificadoPor: string
   verificadoEn: string
+  /** Cerrada SIN pauta porque no se hizo (supervisor o Planificación). */
+  anulada: boolean
 }
+
+const aVerificacion = (data: Record<string, unknown>): Verificacion => ({
+  semana: String(data.semana ?? ''), ot: String(data.ot ?? ''), notificaciones: (data.notificaciones ?? {}) as Record<string, string>,
+  trabajos: Array.isArray(data.trabajos) ? data.trabajos.map(trabajoDe).filter(trabajoConDatos) : [],
+  verificadoPor: String(data.verificado_por ?? ''), verificadoEn: String(data.verificado_en ?? ''),
+  anulada: !!data.anulada,
+})
 
 export async function traerVerificacion(semana: string): Promise<Verificacion | null> {
   const { data, error } = await supabase.from('fuga_verificaciones').select('*').eq('semana', semana).maybeSingle()
   if (error) throw new Error(error.message)
-  if (!data) return null
-  return {
-    semana, ot: String(data.ot ?? ''), notificaciones: (data.notificaciones ?? {}) as Record<string, string>,
-    trabajos: Array.isArray(data.trabajos) ? data.trabajos.map(trabajoDe).filter(trabajoConDatos) : [],
-    verificadoPor: String(data.verificado_por ?? ''), verificadoEn: String(data.verificado_en ?? ''),
-  }
+  return data ? { ...aVerificacion(data), semana } : null
+}
+
+/** Las verificaciones de varias semanas (para saber cuáles quedaron sin cerrar). */
+export async function traerVerificaciones(semanas: string[]): Promise<Map<string, Verificacion>> {
+  const m = new Map<string, Verificacion>()
+  if (semanas.length === 0) return m
+  const { data, error } = await supabase.from('fuga_verificaciones').select('*').in('semana', semanas)
+  if (error) throw new Error(error.message)
+  for (const r of data ?? []) { const v = aVerificacion(r); if (semanas.includes(v.semana)) m.set(v.semana, v) }
+  return m
+}
+
+/** Cierra SIN pauta una inspección que no se hizo (quedó a medias y no se va
+    a terminar), para que no quede dando vuelta. Solo supervisor o Planificación. */
+export async function anularInspeccion(semana: string, nombre: string): Promise<void> {
+  const { error } = await supabase.from('fuga_verificaciones').upsert({
+    semana, ot: '', notificaciones: {}, trabajos: [], anulada: true,
+    verificado_por: nombre.trim(), verificado_en: new Date().toISOString(),
+  })
+  if (error) throw new Error(error.message)
 }
 
 export async function verificar(
@@ -339,7 +412,7 @@ export async function verificar(
   if (e1) throw new Error(e1.message)
   const { error } = await supabase.from('fuga_verificaciones').upsert({
     semana, ot: ot.trim(), notificaciones, verificado_por: nombre.trim(), verificado_en: new Date().toISOString(),
-    trabajos: trabajos.map(trabajoDe).filter(trabajoConDatos),
+    trabajos: trabajos.map(trabajoDe).filter(trabajoConDatos), anulada: false,
   })
   if (error) throw new Error(error.message)
 }

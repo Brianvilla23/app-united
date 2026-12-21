@@ -126,7 +126,7 @@ export async function generarPauta(d: DatosPauta): Promise<Uint8Array> {
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const negrita = await pdf.embedFont(StandardFonts.HelveticaBold)
   const paginas = pdf.getPages()
-  const [iniTR, iniI] = casillasIniciales(d.firmas.filter((f) => f.rol === 'mantenedor').sort((x, y) => x.puesto - y.puesto).map((f) => f.inicial))
+  const inicialesMant = d.firmas.filter((f) => f.rol === 'mantenedor').sort((x, y) => x.puesto - y.puesto).map((f) => f.inicial)
   const sobrantes: { titulo: string; texto: string }[] = []
 
   for (const [p, rack, itemPauta, y] of CAMPOS_PAUTA) {
@@ -136,10 +136,12 @@ export async function generarPauta(d: DatosPauta): Promise<Uint8Array> {
     const hs = d.hallazgos.filter((x) => x.rack === rack && cods.includes(x.cod))
     if (hs.length === 0 && !d.revisados.has(rack)) continue // rack no inspeccionado: el casillero queda en blanco
 
-    // en TR e I van las iniciales de quienes hicieron la actividad (Brayan, 20-12)
-    if (iniTR) centrado(page, iniTR, negrita, 8, COL.tr[0], COL.tr[1], y, ALTO_FILA)
-    if (iniI) centrado(page, iniI, negrita, 8, COL.inicial[0], COL.inicial[1], y, ALTO_FILA)
-    const notif = d.verificacion?.notificaciones[`${rack}-${itemPauta}`]
+    // TR (Trabajo Requerido): «S» solo si se generó aviso para ese rack e ítem;
+    // si no, «N/A». I: las iniciales de los mantenedores (Brayan, 21-12).
+    const notif = d.verificacion?.notificaciones[`${rack}-${itemPauta}`]?.trim()
+    const [tr, ini] = casillasTrI(inicialesMant, !!notif)
+    centrado(page, tr, negrita, 8, COL.tr[0], COL.tr[1], y, ALTO_FILA)
+    if (ini) centrado(page, limpio(ini), negrita, tamanoQueCabe(limpio(ini), negrita, 8, COL.inicial[1] - COL.inicial[0] - 6), COL.inicial[0], COL.inicial[1], y, ALTO_FILA)
     if (notif) centrado(page, limpio(notif), negrita, 8.5, COL.notif[0], COL.notif[1], y, ALTO_FILA)
 
     if (hs.length === 0) continue
@@ -294,18 +296,22 @@ export async function generarPauta(d: DatosPauta): Promise<Uint8Array> {
   return pdf.save()
 }
 
-/** Qué va en los casilleros TR e I: las iniciales de quienes hicieron la
-    actividad. Con dos personas, una en cada casillero; con una sola, la misma
-    en los dos; con tres o cuatro, se reparten. */
-export function casillasIniciales(iniciales: string[]): [string, string] {
-  const ini = iniciales.filter(Boolean)
-  if (ini.length === 0) return ['', '']
-  if (ini.length === 1) return [ini[0], ini[0]]
-  return [ini.filter((_, i) => i % 2 === 0).join('/'), ini.filter((_, i) => i % 2 === 1).join('/')]
+/** Qué va en los casilleros TR e I de la pauta (lo dicen sus instrucciones:
+    «Seleccione Sí o No si hubiera un Trabajo Requerido (TR)» y «Anote sus
+    iniciales»). Regla de Brayan (21-12): TR es «S» solo donde se generó aviso
+    —y queda anotado el N° en ese rack e ítem—; si no, «N/A». En I van las
+    iniciales de todos los mantenedores que hicieron la inspección. */
+export function casillasTrI(iniciales: string[], conAviso: boolean): [string, string] {
+  return [conAviso ? 'S' : 'N/A', iniciales.filter(Boolean).join('/')]
 }
 
-/** El nombre del archivo (Brayan, 21-12): «Pauta de inspección Fuga EWS» y la
-    semana, como la muestra la app (2026-W51). */
+/** El tamaño de letra más grande (hasta `max`, mínimo 6) con que el texto cabe. */
+function tamanoQueCabe(texto: string, font: PDFFont, max: number, ancho: number): number {
+  let t = max
+  while (t > 6 && font.widthOfTextAtSize(texto, t) > ancho) t -= 0.25
+  return t
+}
+
 export function nombrePauta(semana: string): string {
   return `Pauta de inspección Fuga EWS ${semana}.pdf`
 }
