@@ -74,12 +74,12 @@ export const ITEMS: ItemPauta[] = [
 export const ANEXO_MANGUERA = 'Manguera de tubing (anexo)'
 export const itemDe = (cod: string) => ITEMS.find((i) => i.cod === cod)
 
-/** El casillero de la pauta con el nombre que se usa hoy: «Victaulic
-    (casillero Piedmont)». La pauta impresa no cambia. */
+/** El casillero de la pauta con el nombre que se usa hoy en terreno: el de
+    «Piedmont» se llama «Victaulic» (Brayan, 21-12: «solamente hay que agregar
+    que es victaulic», sin la palabra casillero). La pauta impresa no cambia. */
 export function nombreCasillero(pauta: string): string {
   const it = ITEMS.find((i) => i.pauta === pauta)
-  if (!it || it.nombre.toLowerCase() === pauta.toLowerCase() || it.cod === 'tapon_manifold' || it.cod.startsWith('venteo')) return pauta
-  return `${it.nombre} (casillero «${pauta}»)`
+  return it && it.cod !== 'tapon_manifold' && !it.cod.startsWith('venteo') ? it.nombre : pauta
 }
 
 /** Los ítems que se pueden marcar en una vasija de ese rack, por ese lado.
@@ -279,11 +279,41 @@ export async function traerFirmas(semana: string): Promise<Firma[]> {
 
 // ------------------------------------------------------------ verificación
 
+/** Una fila de «Trabajo adicional identificado» (última página de la pauta).
+    La llena el supervisor; puede agregar todas las que necesite (Brayan, 21-12:
+    «si hay más de 4 observaciones no se podría agregar»): las 4 primeras van
+    en la tabla y las demás siguen en el anexo. Sin filas, no se agrega nada. */
+export interface TrabajoAdicional {
+  item: string
+  dano: string
+  prioridad: '' | 'Alta' | 'Media' | 'Baja'
+  etiquetado: '' | 'S' | 'N'
+  trabajo: string
+  notificacion: string
+}
+
+export const trabajoVacio = (): TrabajoAdicional => ({ item: '', dano: '', prioridad: '', etiquetado: '', trabajo: '', notificacion: '' })
+
+/** Una fila cuenta si tiene algo escrito en el ítem, el daño o el trabajo. */
+export const trabajoConDatos = (t: TrabajoAdicional) => !!(t.item.trim() || t.dano.trim() || t.trabajo.trim())
+
+function trabajoDe(x: unknown): TrabajoAdicional {
+  const o = (x ?? {}) as Record<string, unknown>
+  const txt = (k: string) => String(o[k] ?? '').trim()
+  const pr = txt('prioridad'), et = txt('etiquetado')
+  return {
+    item: txt('item'), dano: txt('dano'), trabajo: txt('trabajo'), notificacion: txt('notificacion'),
+    prioridad: pr === 'Alta' || pr === 'Media' || pr === 'Baja' ? pr : '',
+    etiquetado: et === 'S' || et === 'N' ? et : '',
+  }
+}
+
 export interface Verificacion {
   semana: string
   ot: string
   /** `rack-casillero de la pauta` → N° de notificación (aviso). */
   notificaciones: Record<string, string>
+  trabajos: TrabajoAdicional[]
   verificadoPor: string
   verificadoEn: string
 }
@@ -294,12 +324,14 @@ export async function traerVerificacion(semana: string): Promise<Verificacion | 
   if (!data) return null
   return {
     semana, ot: String(data.ot ?? ''), notificaciones: (data.notificaciones ?? {}) as Record<string, string>,
+    trabajos: Array.isArray(data.trabajos) ? data.trabajos.map(trabajoDe).filter(trabajoConDatos) : [],
     verificadoPor: String(data.verificado_por ?? ''), verificadoEn: String(data.verificado_en ?? ''),
   }
 }
 
 export async function verificar(
   semana: string, ot: string, notificaciones: Record<string, string>, nombre: string, firma: string,
+  trabajos: TrabajoAdicional[] = [],
 ): Promise<void> {
   const { error: e1 } = await supabase.from('fuga_firmas').insert({
     id: uuid(), semana, rol: 'supervisor', puesto: 1, nombre: nombre.trim(), inicial: iniciales(nombre), firma,
@@ -307,6 +339,7 @@ export async function verificar(
   if (e1) throw new Error(e1.message)
   const { error } = await supabase.from('fuga_verificaciones').upsert({
     semana, ot: ot.trim(), notificaciones, verificado_por: nombre.trim(), verificado_en: new Date().toISOString(),
+    trabajos: trabajos.map(trabajoDe).filter(trabajoConDatos),
   })
   if (error) throw new Error(error.message)
 }

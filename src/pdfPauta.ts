@@ -1,10 +1,10 @@
 // La pauta BHP con la información cargada. La pauta NO se toca (Brayan,
 // 20-12): se abre el PDF original y solo se escribe dentro de sus casilleros
-// —comentarios, TR, inicial, notificación— y en la tabla de firmas.
-// Lo que no cabe en un casillero sigue en un anexo al final.
+// —comentarios, TR, inicial, notificación—, en la tabla de firmas y en la de
+// «Trabajo adicional identificado». Lo que no cabe sigue en un anexo al final.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
-import { ALTO_FILA, CAMPOS_PAUTA, COL, FIRMAS } from './pautaCampos'
-import { ANEXO_MANGUERA, ITEMS, flangeDe, itemDe, type Firma, type Hallazgo, type Verificacion } from './fugasInsp'
+import { ALTO_FILA, CAMPOS_PAUTA, COL, FIRMAS, TRABAJO_ADICIONAL } from './pautaCampos'
+import { ANEXO_MANGUERA, ITEMS, flangeDe, itemDe, trabajoConDatos, type Firma, type Hallazgo, type TrabajoAdicional, type Verificacion } from './fugasInsp'
 
 // Lo que carga la app va en NEGRITA y NEGRO (Brayan, 20-12)
 const NEGRO = rgb(0, 0, 0)
@@ -64,6 +64,49 @@ function centrado(page: PDFPage, texto: string, font: PDFFont, tam: number, x0: 
   page.drawRectangle({ x: x0 + 1, y: h - yTop - alto + 1, width: x1 - x0 - 2, height: alto - 2, color: rgb(1, 1, 1) })
   page.drawText(texto, { x: (x0 + x1) / 2 - w / 2, y: h - yTop - alto / 2 - tam * 0.35, size: tam, font, color: NEGRO })
 }
+
+/** Corta una línea que no cabe y le pone «...». */
+function recortar(l: string, font: PDFFont, tam: number, ancho: number): string {
+  let t = l
+  while (t && font.widthOfTextAtSize(t + '...', tam) > ancho) t = t.slice(0, -1)
+  return t.trimEnd() + '...'
+}
+
+/** Escribe un texto dentro de una celda, achicando la letra hasta que quepa.
+    Devuelve false si igual no cupo entero (entonces va completo al anexo). */
+function enCelda(page: PDFPage, font: PDFFont, texto: string, x0: number, x1: number, yTop: number, alto: number, centrar = false): boolean {
+  const t = limpio(texto).replace(/\s+/g, ' ').trim()
+  if (!t) return true
+  const h = page.getHeight()
+  const ancho = x1 - x0 - 6
+  const dibujar = (lineas: string[], tam: number) => {
+    const interlinea = tam + 1
+    const y0 = h - yTop - (alto - lineas.length * interlinea) / 2 - tam * 0.85
+    lineas.forEach((l, i) => {
+      const w = font.widthOfTextAtSize(l, tam)
+      page.drawText(l, { x: centrar ? (x0 + x1) / 2 - w / 2 : x0 + 3, y: y0 - i * interlinea, size: tam, font, color: NEGRO })
+    })
+  }
+  for (const [tam, max] of [[8, 1], [7.5, 3], [6.8, 3], [6.2, 4]] as const) {
+    const lineas = partir(t, font, tam, ancho)
+    if (lineas.length > max || lineas.some((l) => font.widthOfTextAtSize(l, tam) > ancho)) continue
+    dibujar(lineas, tam)
+    return true
+  }
+  const lineas = partir(t, font, 6.2, ancho).slice(0, 4).map((l) => font.widthOfTextAtSize(l, 6.2) > ancho ? recortar(l, font, 6.2, ancho) : l)
+  if (!lineas[lineas.length - 1].endsWith('...')) lineas[lineas.length - 1] = recortar(lineas[lineas.length - 1], font, 6.2, ancho)
+  dibujar(lineas, 6.2)
+  return false
+}
+
+const COLS_TRABAJO: { k: keyof TrabajoAdicional; titulo: string; centrar: boolean }[] = [
+  { k: 'item', titulo: 'Item Mantenible', centrar: false },
+  { k: 'dano', titulo: 'Daño Observado', centrar: false },
+  { k: 'prioridad', titulo: 'Prioridad', centrar: true },
+  { k: 'etiquetado', titulo: 'Etiquetado (S/N)', centrar: true },
+  { k: 'trabajo', titulo: 'Trabajo Requerido', centrar: false },
+  { k: 'notificacion', titulo: 'Notificación #', centrar: true },
+]
 
 export interface DatosPauta {
   plantilla: Uint8Array
@@ -163,24 +206,91 @@ export async function generarPauta(d: DatosPauta): Promise<Uint8Array> {
   for (let puesto = 1; puesto <= 4; puesto++) await filaFirma(puesto - 1, d.firmas.find((f) => f.rol === 'mantenedor' && f.puesto === puesto))
   await filaFirma(4, d.firmas.find((f) => f.rol === 'supervisor'))
 
-  // --- anexo: solo si algo no cupo en su casillero
-  if (sobrantes.length) {
-    let page = pdf.addPage([595.32, 841.92])
+  // --- trabajo adicional identificado (lo llena el supervisor, Brayan 21-12):
+  // las 4 primeras filas en la tabla de la pauta; las demás, en el anexo.
+  const TA = TRABAJO_ADICIONAL
+  const trabajos = (d.verificacion?.trabajos ?? []).filter(trabajoConDatos)
+  const alAnexo: { n: number; t: TrabajoAdicional; completo: boolean }[] = []
+  const pt = paginas[TA.pagina]
+  trabajos.forEach((t, i) => {
+    if (i >= TA.filas.length) { alAnexo.push({ n: i + 1, t, completo: false }); return }
+    let cupo = true
+    for (const c of COLS_TRABAJO) {
+      const [x0, x1] = TA.col[c.k]
+      if (!enCelda(pt, negrita, t[c.k], x0, x1, TA.filas[i], TA.alto, c.centrar)) cupo = false
+    }
+    if (!cupo) alAnexo.push({ n: i + 1, t, completo: true })
+  })
+  if (trabajos.length > TA.filas.length) {
+    const nota = `Sigue en el anexo (${trabajos.length - TA.filas.length} más)`
+    const w = negrita.widthOfTextAtSize(nota, 8)
+    pt.drawText(nota, { x: TA.banda.x[1] - w, y: pt.getHeight() - (TA.banda.y[0] + TA.banda.y[1]) / 2 - 3, size: 8, font: negrita, color: NEGRO })
+  }
+
+  // --- anexo: solo si algo no cupo en la pauta
+  if (sobrantes.length || alAnexo.length) {
+    const A4: [number, number] = [595.32, 841.92]
+    let page = pdf.addPage(A4)
     let y = 790
-    page.drawText(`Anexo - Detalle de fugas (${d.semana})`, { x: 42, y, size: 11, font: negrita, color: NEGRO })
+    const nueva = () => { page = pdf.addPage(A4); y = 790 }
+    page.drawText(`Anexo - Inspección de fugas (${d.semana})`, { x: 42, y, size: 11, font: negrita, color: NEGRO })
     y -= 12
-    page.drawText('Lo que no cabe en su casillero o no tiene casillero en la pauta 10001171346. Generado por la App United con lo registrado en terreno.', { x: 42, y, size: 7.5, font, color: NEGRO })
+    page.drawText('Lo que no cabe o no tiene casillero en la pauta 10001171346. Generado por la App United con lo registrado en terreno.', { x: 42, y, size: 7.5, font, color: NEGRO })
     y -= 20
+    if (sobrantes.length && alAnexo.length) {
+      page.drawText('Detalle de fugas', { x: 42, y, size: 10, font: negrita, color: NEGRO })
+      y -= 16
+    }
     for (const s of sobrantes) {
       const lineas = partir(s.texto, negrita, 8, 510)
-      if (y - 14 - lineas.length * 10 < 50) { page = pdf.addPage([595.32, 841.92]); y = 790 }
+      if (y - 14 - lineas.length * 10 < 50) nueva()
       page.drawText(s.titulo, { x: 42, y, size: 9, font: negrita, color: NEGRO })
       y -= 12
       for (const l of lineas) { page.drawText(l, { x: 42, y, size: 8, font: negrita, color: NEGRO }); y -= 10 }
       y -= 8
     }
+
+    if (alAnexo.length) {
+      // la misma tabla de la pauta, con el N° de fila para no perder el orden
+      const anchosPauta = COLS_TRABAJO.map((c) => TA.col[c.k][1] - TA.col[c.k][0])
+      const anchoN = 22
+      const factor = (553 - 42 - anchoN) / anchosPauta.reduce((a, b) => a + b, 0)
+      const xs = [42, 42 + anchoN]
+      for (const a of anchosPauta) xs.push(xs[xs.length - 1] + a * factor)
+      const tam = 7.5, interlinea = 9
+      const celdas = (valores: string[], f: PDFFont) => valores.map((v, i) => {
+        const ancho = xs[i + 1] - xs[i] - 6
+        return partir(limpio(v).replace(/\s+/g, ' ').trim(), f, tam, ancho).map((l) => f.widthOfTextAtSize(l, tam) > ancho ? recortar(l, f, tam, ancho) : l)
+      })
+      const fila = (valores: string[], f: PDFFont, gris: boolean) => {
+        const lineas = celdas(valores, f)
+        const alto = Math.max(1, ...lineas.map((l) => l.length)) * interlinea + 7
+        if (y - alto < 50) { nueva(); encabezado() }
+        lineas.forEach((ls, i) => {
+          page.drawRectangle({ x: xs[i], y: y - alto, width: xs[i + 1] - xs[i], height: alto, borderColor: NEGRO, borderWidth: 0.5, color: gris ? rgb(0.85, 0.85, 0.85) : undefined })
+          const centrar = i === 0 || (i > 0 && COLS_TRABAJO[i - 1].centrar)
+          ls.forEach((l, j) => {
+            const w = f.widthOfTextAtSize(l, tam)
+            page.drawText(l, { x: centrar ? (xs[i] + xs[i + 1]) / 2 - w / 2 : xs[i] + 3, y: y - 4 - tam * 0.85 - j * interlinea, size: tam, font: f, color: NEGRO })
+          })
+        })
+        y -= alto
+      }
+      const encabezado = () => fila(['N°', ...COLS_TRABAJO.map((c) => c.titulo)], negrita, true)
+      if (y < 120) nueva(); else y -= 4
+      page.drawText('Trabajo adicional identificado' + (trabajos.length > TA.filas.length ? ' (continuación)' : ''), { x: 42, y, size: 10, font: negrita, color: NEGRO })
+      y -= 8
+      if (alAnexo.some((x) => x.completo)) {
+        y -= 4
+        page.drawText('Las filas marcadas con * no cabían enteras en la tabla de la pauta: aquí va el texto completo.', { x: 42, y, size: 7, font, color: NEGRO })
+        y -= 6
+      }
+      y -= 4
+      encabezado()
+      for (const x of alAnexo) fila([`${x.n}${x.completo ? '*' : ''}`, ...COLS_TRABAJO.map((c) => x.t[c.k])], negrita, false)
+    }
   }
-  pdf.setTitle(`Pauta 10001171346 - Inspección de fugas ${d.semana}`)
+  pdf.setTitle(`Pauta de inspección Fuga EWS ${d.semana}`)
   return pdf.save()
 }
 
@@ -194,8 +304,10 @@ export function casillasIniciales(iniciales: string[]): [string, string] {
   return [ini.filter((_, i) => i % 2 === 0).join('/'), ini.filter((_, i) => i % 2 === 1).join('/')]
 }
 
+/** El nombre del archivo (Brayan, 21-12): «Pauta de inspección Fuga EWS» y la
+    semana, como la muestra la app (2026-W51). */
 export function nombrePauta(semana: string): string {
-  return `Inspeccion de fugas Racks EWS ${semana} - pauta 10001171346.pdf`
+  return `Pauta de inspección Fuga EWS ${semana}.pdf`
 }
 
 /** Cuántos casilleros de la pauta quedan con fuga, para el resumen. */

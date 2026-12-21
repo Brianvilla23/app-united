@@ -205,6 +205,41 @@ console.log('¿Pide cargar la pauta en blanco?', await page.locator('text=Falta 
 console.log('Firmas que ve el supervisor:', (await page.locator('.insp-firmaron small').allInnerTexts()).join(' | '))
 await page.locator('.insp-aviso').first().fill('1000123456')
 console.log('OT que ve el supervisor:', await page.locator('input[placeholder*="460175067"]').inputValue())
+console.log('Casilleros en la tabla de avisos:', (await page.locator('.mat-tabla td b').allInnerTexts()).filter((t) => !/^\d+$/.test(t)).join(' · '))
+console.log('Línea de TR e I:', (await page.locator('p.hint', { hasText: 'TR' }).first().innerText()).replace(/\s+/g, ' '))
+// el nombre del supervisor se escribe (21-12)
+await page.locator('.insp-supervisor-nombre').fill('Juan Pérez Soto')
+// trabajo adicional: 6 filas → 4 en la tabla de la pauta y 2 en el anexo
+const TRABAJOS = [
+  ['Rack 05 - Flange', 'Perno suelto en flange medio', 'Alta', 'S', 'Reapretar pernos y cambiar empaquetadura', '10009998881'],
+  ['Rack 02 - Victaulic', 'Corrosión en la abrazadera norte de la vasija C4, con pérdida de pintura y óxido avanzado en todo el contorno, se ve desde la pasarela del semi rack B', 'Media', 'N', 'Limpiar, aplicar anticorrosivo y evaluar cambio de la abrazadera completa en la próxima detención programada del rack', ''],
+  ['Rack 07 - Manifold', 'Soporte del manifold BC2 doblado', 'Baja', 'S', 'Enderezar o cambiar soporte', ''],
+  ['Rack 09 - Tapa', 'Tapa sin identificación', 'Baja', 'N', 'Rotular tapa', ''],
+  ['Rack 11 - Brazo', 'Brazo con vibración', 'Media', 'S', 'Revisar abrazaderas', '10009998885'],
+  ['Escalera rack 12', 'Peldaño suelto', 'Alta', 'S', 'Soldar peldaño', ''],
+]
+for (let i = 0; i < TRABAJOS.length; i++) {
+  const [item, dano, prio, etiq, trab, notif] = TRABAJOS[i]
+  await page.getByRole('button', { name: '+ Agregar trabajo adicional' }).click(); await espera(150)
+  const t = page.locator('.insp-trabajo').nth(i)
+  if (i === 0) { await t.scrollIntoViewIfNeeded(); await t.screenshot({ path: 'shot_fugas_11a_trabajo_vacio.png' }) }
+  await t.locator('input[list]').fill(item)
+  await t.locator('textarea').nth(0).fill(dano)
+  await t.locator('.seg').nth(0).getByRole('button', { name: prio }).click()
+  await t.locator('.seg').nth(1).getByRole('button', { name: etiq === 'S' ? 'Sí' : 'No' }).click()
+  await t.locator('textarea').nth(1).fill(trab)
+  if (notif) await t.locator('input[inputmode=numeric]').fill(notif)
+}
+console.log('Trabajos adicionales en pantalla:', await page.locator('.insp-trabajo').count(), '| aviso del anexo:', await page.locator('text=del trabajo 5 en adelante').count() > 0)
+// quitar pide confirmación
+await page.locator('.insp-trabajo').nth(5).getByRole('button', { name: 'Quitar' }).click()
+console.log('Al tocar Quitar pregunta:', await page.locator('.insp-trabajo-quitar').count() > 0)
+await page.locator('.insp-trabajo-quitar').getByRole('button', { name: 'No' }).click()
+// el borrador no se pierde al salir del paso 3 y volver
+await page.locator('.insp-pasos button').nth(1).click(); await espera(400)
+await page.locator('.insp-pasos button').nth(2).click(); await espera(800)
+console.log('Al volver al paso 3 siguen:', await page.locator('.insp-trabajo').count(), 'trabajos | 2° daño:', (await page.locator('.insp-trabajo textarea').nth(2).inputValue()).slice(0, 30), '| nombre del supervisor:', await page.locator('.insp-supervisor-nombre').inputValue())
+await page.locator('.insp-trabajo').first().scrollIntoViewIfNeeded(); await page.screenshot({ path: 'shot_fugas_11_trabajo_adicional.png' })
 // la pauta llena se puede mirar ANTES de firmar: sale como borrador
 const [borrador] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: /Ver la pauta llena/ }).click()])
 await borrador.saveAs('prueba_pauta_fugas_borrador.pdf')
@@ -216,6 +251,9 @@ await page.locator('.insp-supervisor-vacia').click(); await espera(300)   // se 
 await firmarConDedo(); await page.getByRole('button', { name: 'Verificar y firmar' }).click(); await espera(1200)
 console.log('Sector del supervisor, después:', (await sup().innerText()).replace(/\s+/g, ' '), '| ¿firma a la vista?', await sup().locator('img').count() > 0)
 await sup().scrollIntoViewIfNeeded(); await page.screenshot({ path: 'shot_fugas_10_supervisor_firmado.png' })
+const v = tablas.fuga_verificaciones[0] ?? {}
+console.log('Guardado en la verificación: por', v.verificado_por, '| trabajos', (v.trabajos ?? []).length, '|', (v.trabajos ?? []).map((t) => `${t.item}/${t.prioridad}/${t.etiquetado}/${t.notificacion || '—'}`).join(' · '))
+console.log('Firma del supervisor guardada con el nombre:', tablas.fuga_firmas.filter((f) => f.rol === 'supervisor').map((f) => `${f.nombre} (${f.inicial})`).join(', '))
 console.log('Estado final:', (await page.locator('.insp-estado').innerText()).replace(/\s+/g, ' '))
 const [bajada] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: /Descargar la pauta/ }).click()])
 await bajada.saveAs('prueba_pauta_fugas.pdf')

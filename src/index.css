@@ -996,3 +996,17 @@ textarea { resize: vertical; }
 .insp-supervisor img { object-fit: contain; border: 1px solid var(--border); padding: 4px; }
 .insp-supervisor-vacia { border: 1.5px dashed #94a3b8; font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; }
 .insp-supervisor-vacia:disabled { color: var(--muted); cursor: default; }
+
+/* inspección de fugas — nombre del supervisor y trabajo adicional (21-12) */
+.insp-supervisor-nombre { font-size: 16px !important; font-weight: 700; padding: 8px 10px !important; margin: 2px 0; }
+.insp-trabajo { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px 12px 12px; margin-bottom: 10px; }
+.insp-trabajo .lab { margin-top: 9px; }
+.insp-trabajo .lab small { font-weight: 400; color: var(--muted); }
+.insp-trabajo-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.insp-trabajo-cab > b { font-size: 15px; }
+.insp-trabajo-cab > small { font-size: 11.5px; font-weight: 700; color: var(--warning); }
+.insp-trabajo-cab > button, .insp-trabajo-quitar { margin-left: auto; }
+.insp-trabajo-quitar { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.insp-trabajo-dos { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
+.insp-trabajo-dos .seg button { padding: 10px 4px; }
+.insp-trabajo ::placeholder, .insp-supervisor-nombre::placeholder { color: #a3aebd; font-weight: 400; opacity: 1; }

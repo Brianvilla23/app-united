@@ -62,3 +62,17 @@ export const FIRMAS = {
   alto: 20.9,
   nombre: [118.5, 290], inicial: [292, 342], firma: [343.5, 475], fecha: [477, 561],
 } as const
+
+/** «TRABAJO ADICIONAL IDENTIFICADO» de la última página (medido con PyMuPDF,
+    21-12-2026): 4 filas de 29,2 puntos. Lo que pase de 4 sigue en el anexo. */
+export const TRABAJO_ADICIONAL = {
+  pagina: 10,
+  /** la banda gris del título, para avisar que sigue en el anexo */
+  banda: { x: [400, 556], y: [90.6, 111.1] },
+  filas: [155.3, 184.8, 214.2, 243.6],
+  alto: 29.2,
+  col: {
+    item: [37.2, 136.8], dano: [137.1, 256.7], prioridad: [257.0, 311.7],
+    etiquetado: [311.9, 360.8], trabajo: [361.0, 483.6], notificacion: [483.8, 561.5],
+  },
+} as const

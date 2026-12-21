@@ -12,6 +12,7 @@ import PlanoManifolds, { type EstadoManifold } from './PlanoManifolds'
 import { Puerta } from './Supervisores'
 import Firma from './Firma'
 import { useZoomNativo } from './Hidrolatina'
+import { useBorrador } from './borrador'
 import { quienSoy } from './identidad'
 import { supabase } from './supabase'
 import { cuandoComentario } from './comentarios'
@@ -21,8 +22,8 @@ import type { LadoRack } from './types'
 import {
   ANEXO_MANGUERA, ITEMS, PIEZAS_POR_VASIJA, RACKS_CON_TAPA, RACKS_EWS, codVenteo, enviarAVerificar, flangeDe, guardarFirmaMantenedor, guardarOt, hallazgosDe,
   inicialesDe, itemDe, itemsDeVasija, manifoldDe, nombreCasillero, marcarFuga, marcarRevisado, quitarFirmaMantenedor, semanaInspeccion, subirPlantilla,
-  traerFirmas, traerPlantilla, traerVerificacion, useHallazgos, useRonda, verificar,
-  type Firma as FirmaGuardada, type Hallazgo, type LadoPieza, type Verificacion,
+  traerFirmas, traerPlantilla, traerVerificacion, trabajoConDatos, trabajoVacio, useHallazgos, useRonda, verificar,
+  type Firma as FirmaGuardada, type Hallazgo, type LadoPieza, type TrabajoAdicional, type Verificacion,
 } from './fugasInsp'
 import { casillasIniciales, generarPauta, nombrePauta, resumenPorCasillero, textoCasillero } from './pdfPauta'
 
@@ -359,8 +360,10 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
     que sirve para la OT es la que ya firmó el supervisor: la otra sale con
     «BORRADOR» en el nombre. Necesita cuenta: la pauta en blanco es un documento
     controlado y está guardada en privado. */
-function BotonPauta({ semana, ronda, definitiva, principal = false }: {
+function BotonPauta({ semana, ronda, definitiva, principal = false, previa }: {
   semana: string; ronda: ReturnType<typeof useRonda>; definitiva: boolean; principal?: boolean
+  /** lo que el supervisor tiene escrito y aún no firma: sale en el BORRADOR */
+  previa?: Pick<Verificacion, 'ot' | 'notificaciones' | 'trabajos'>
 }) {
   const [trabajando, setTrabajando] = useState(false)
   const [error, setError] = useState('')
@@ -370,8 +373,9 @@ function BotonPauta({ semana, ronda, definitiva, principal = false }: {
       const plantilla = await traerPlantilla()
       if (!plantilla) throw new Error('No está la pauta en blanco en la base: avísale a Planificación.')
       const [firmas, verificacion] = await Promise.all([traerFirmas(semana), traerVerificacion(semana)])
+      const paraPdf = verificacion ?? (previa ? { semana, verificadoPor: '', verificadoEn: '', ...previa } : null)
       const bytes = await generarPauta({
-        plantilla, semana, hallazgos: await hallazgosDe(semana), revisados: ronda.revisados, firmas, verificacion,
+        plantilla, semana, hallazgos: await hallazgosDe(semana), revisados: ronda.revisados, firmas, verificacion: paraPdf,
       })
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
       const a = document.createElement('a')
@@ -553,6 +557,19 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
   const [trabajando, setTrabajando] = useState(false)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
+  // el nombre del supervisor se escribe (Brayan, 21-12). Lo escrito queda como
+  // borrador hasta firmar (no se pierde al cambiar de paso); este celular
+  // recuerda el último nombre que firmó.
+  const [nombreBorrador, guardarNombre] = useBorrador(`insp-supervisor:${semana}`)
+  // «Trabajo adicional identificado»: se guarda como borrador en el celular hasta firmar
+  const [borradorTA, setBorradorTA] = useBorrador(`insp-trabajos:${semana}`)
+  const trabajos = useMemo<TrabajoAdicional[]>(() => {
+    if (borradorTA) { try { return JSON.parse(borradorTA) as TrabajoAdicional[] } catch { /* borrador dañado: se usa lo firmado */ } }
+    return verificacion?.trabajos ?? []
+  }, [borradorTA, verificacion])
+  const ponerTrabajos = (lista: TrabajoAdicional[]) => setBorradorTA(JSON.stringify(lista))
+  const trabajosSinFirmar = !!verificacion && !!borradorTA
+    && JSON.stringify(trabajos.filter(trabajoConDatos).map(limpiarTrabajo)) !== JSON.stringify(verificacion.trabajos.map(limpiarTrabajo))
 
   const cargar = useCallback(async () => {
     try {
@@ -570,11 +587,23 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
   const mantenedores = firmas.filter((f) => f.rol === 'mantenedor').sort((a, b) => a.puesto - b.puesto)
   const supervisor = firmas.find((f) => f.rol === 'supervisor')
   const listo = !!ronda.enviada && mantenedores.length > 0
+  const nombreSup = useMemo(() => {
+    if (nombreBorrador) { try { return String(JSON.parse(nombreBorrador)) } catch { /* borrador dañado */ } }
+    let recordado = ''
+    try { recordado = localStorage.getItem(NOMBRE_SUPERVISOR) ?? '' } catch { /* modo privado */ }
+    return supervisor?.nombre || recordado || nombre
+  }, [nombreBorrador, supervisor?.nombre, nombre])
+  // se guarda en JSON para que un cuadro vaciado a propósito quede vacío
+  const setNombreSup = (v: string) => guardarNombre(JSON.stringify(v))
+  const nombreListo = nombreSup.trim().length > 1
 
   const firmarYVerificar = async (png: string) => {
+    if (!nombreListo) { setError('Escribe el nombre del supervisor antes de firmar.'); return }
     setTrabajando(true); setError('')
     try {
-      await verificar(semana, ot, notif, nombre, png)
+      await verificar(semana, ot, notif, nombreSup, png, trabajos)
+      try { localStorage.setItem(NOMBRE_SUPERVISOR, nombreSup.trim()) } catch { /* modo privado */ }
+      setBorradorTA(''); guardarNombre('')
       setFirmando(false)
       await Promise.all([alVerificar(), cargar()])
       setAviso('Verificada. Ya puedes descargar la pauta.')
@@ -649,40 +678,67 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
           </table>
         </div>
       )}
+      {filas.length > 0 && (() => {
+        const [tr, ini] = casillasIniciales(mantenedores.map((f) => f.inicial))
+        return (
+          <p className="hint">
+            El N° de aviso queda libre si no se creó aviso. En los dos cuadros TR e I de la pauta van las iniciales de los
+            mantenedores{tr ? <>: <b>TR {tr}</b> · <b>I {ini}</b></> : ' (cuando firmen)'}.
+          </p>
+        )
+      })()}
       <label className="lab">N° de OT de la inspección</label>
       <input value={ot} inputMode="numeric" placeholder="Ej. 460175067" onChange={(e) => setOt(e.target.value)} />
+
+      <h3 className="sec">Trabajo adicional identificado</h3>
+      <TrabajosAdicionales trabajos={trabajos} poner={ponerTrabajos} />
+      {trabajosSinFirmar && (
+        <p className="memb-aviso">Cambiaste el trabajo adicional después de firmar: firma de nuevo para que quede en la pauta.</p>
+      )}
 
       <h3 className="sec">{verificacion ? 'Verificada' : 'Verificar y firmar'}</h3>
       {/* el sector del supervisor: su nombre y su firma, a la vista (Brayan, 21-12) */}
       <div className={'insp-supervisor' + (supervisor ? ' ok' : '')}>
         <div>
           <small>Supervisor</small>
-          <b>{supervisor?.nombre || nombre || 'Sin nombre'}</b>
+          {supervisor && !firmando
+            ? <b>{supervisor.nombre}</b>
+            : (
+              <input
+                className="insp-supervisor-nombre" value={nombreSup} placeholder="Ej. Juan Pérez Soto"
+                autoComplete="name" aria-label="Nombre del supervisor" onChange={(e) => setNombreSup(e.target.value)}
+              />
+            )}
           <span>
             {supervisor
               ? `✓ Firmó el ${cuandoComentario(verificacion?.verificadoEn || supervisor.firmadoEn)}`
-              : listo ? 'Falta tu firma' : 'Firma cuando los mantenedores la envíen (paso 2)'}
+              : !listo ? 'Firma cuando los mantenedores la envíen (paso 2)' : nombreListo ? 'Falta tu firma' : 'Escribe tu nombre para firmar'}
           </span>
         </div>
         {supervisor
           ? <img src={supervisor.firma} alt={`Firma de ${supervisor.nombre}`} />
           : (
-            <button className="insp-supervisor-vacia" disabled={!listo || trabajando} onClick={() => setFirmando(true)}>
+            <button className="insp-supervisor-vacia" disabled={!listo || trabajando || !nombreListo} onClick={() => setFirmando(true)}>
               {listo ? 'Toca aquí para firmar' : 'Sin firma'}
             </button>
           )}
       </div>
       {firmando ? (
         <Firma
-          titulo={`Firma del supervisor · ${nombre}`} guardando={trabajando} texto="Verificar y firmar"
+          titulo={`Firma del supervisor · ${nombreSup.trim() || 'sin nombre'}`} guardando={trabajando} texto="Verificar y firmar"
           onListo={(png) => void firmarYVerificar(png)} onCancelar={() => setFirmando(false)}
         />
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button className={'btn' + (verificacion ? ' sm ghost' : ' primary')} disabled={!listo || trabajando} onClick={() => setFirmando(true)}>
-            {verificacion ? 'Corregir avisos y firmar de nuevo' : `Firmar como ${nombre || 'supervisor'}`}
+          <button className={'btn' + (verificacion ? ' sm ghost' : ' primary')} disabled={!listo || trabajando || !nombreListo} onClick={() => setFirmando(true)}>
+            {verificacion ? 'Corregir y firmar de nuevo' : `Firmar como ${nombreSup.trim() || 'supervisor'}`}
           </button>
-          {hayPlantilla !== false && <BotonPauta semana={semana} ronda={ronda} definitiva={!!verificacion} principal={!!verificacion} />}
+          {hayPlantilla !== false && (
+            <BotonPauta
+              semana={semana} ronda={ronda} definitiva={!!verificacion} principal={!!verificacion}
+              previa={{ ot, notificaciones: notif, trabajos: trabajos.filter(trabajoConDatos) }}
+            />
+          )}
         </div>
       )}
       {!verificacion && (
@@ -691,6 +747,88 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
           queda cuando firman los mantenedores y el supervisor.
         </p>
       )}
+    </>
+  )
+}
+
+// ------------------------------------------------- trabajo adicional
+
+const NOMBRE_SUPERVISOR = 'united_insp_supervisor'
+const PRIORIDADES_TA = ['Alta', 'Media', 'Baja'] as const
+
+const limpiarTrabajo = (t: TrabajoAdicional) => ({ ...t, item: t.item.trim(), dano: t.dano.trim(), trabajo: t.trabajo.trim(), notificacion: t.notificacion.trim() })
+
+/** Lo que sugiere el cuadro «Ítem mantenible»: los ítems de la pauta por rack,
+    con el nombre de hoy (Victaulic). Se puede escribir cualquier otro. */
+const SUGERENCIAS_ITEM = RACKS_EWS.flatMap((r) => [
+  ...[...new Set(ITEMS.filter((i) => i.pauta && i.cod !== 'tapon_manifold').map((i) => i.pauta))].map((c) => `Rack ${String(r).padStart(2, '0')} - ${nombreCasillero(c)}`),
+  `Rack ${String(r).padStart(2, '0')} - Manguera de tubing`,
+])
+
+/** La tabla «Trabajo adicional identificado» de la pauta, pero sin tope de
+    filas (Brayan, 21-12): el supervisor agrega las que necesite; las 4
+    primeras van en la tabla y las demás siguen en el anexo. Si no agrega
+    ninguna, la tabla queda en blanco. */
+function TrabajosAdicionales({ trabajos, poner }: { trabajos: TrabajoAdicional[]; poner: (l: TrabajoAdicional[]) => void }) {
+  const [quitando, setQuitando] = useState<number | null>(null)
+  const cambiar = (i: number, campo: keyof TrabajoAdicional, valor: string) =>
+    poner(trabajos.map((t, j) => (j === i ? { ...t, [campo]: valor } : t)))
+  const conDatos = trabajos.filter(trabajoConDatos).length
+  return (
+    <>
+      <datalist id="insp-items-pauta">{SUGERENCIAS_ITEM.map((s) => <option key={s} value={s} />)}</datalist>
+      {trabajos.length === 0 && (
+        <p className="hint">Si ves algo más que haya que reparar (aparte de las fugas), agrégalo aquí. Si no hay, no se agrega nada y la tabla de la pauta queda en blanco.</p>
+      )}
+      {trabajos.map((t, i) => (
+        <div className="insp-trabajo" key={i}>
+          <div className="insp-trabajo-cab">
+            <b>Trabajo {i + 1}</b>
+            {i >= 4 && <small>va en el anexo</small>}
+            {quitando === i ? (
+              <span className="insp-trabajo-quitar">
+                ¿Quitarlo?
+                <button className="btn sm danger" onClick={() => { poner(trabajos.filter((_, j) => j !== i)); setQuitando(null) }}>Sí, quitar</button>
+                <button className="btn sm ghost" onClick={() => setQuitando(null)}>No</button>
+              </span>
+            ) : (
+              <button className="btn sm ghost" onClick={() => setQuitando(i)}>Quitar</button>
+            )}
+          </div>
+          <label className="lab">Ítem mantenible</label>
+          <input list="insp-items-pauta" value={t.item} placeholder="Ej. Rack 05 - Flange" onChange={(e) => cambiar(i, 'item', e.target.value)} />
+          <label className="lab">Daño observado</label>
+          <textarea rows={2} value={t.dano} placeholder="Ej. Perno suelto en el flange medio, gotea al presurizar" onChange={(e) => cambiar(i, 'dano', e.target.value)} />
+          <div className="insp-trabajo-dos">
+            <div>
+              <label className="lab">Prioridad</label>
+              <div className={'seg' + (t.prioridad === 'Alta' ? ' p-alta' : '')}>
+                {PRIORIDADES_TA.map((p) => (
+                  <button key={p} type="button" className={t.prioridad === p ? 'on' : ''} onClick={() => cambiar(i, 'prioridad', t.prioridad === p ? '' : p)}>{p}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="lab">Etiquetado</label>
+              <div className="seg">
+                {(['S', 'N'] as const).map((v) => (
+                  <button key={v} type="button" className={t.etiquetado === v ? 'on' : ''} onClick={() => cambiar(i, 'etiquetado', t.etiquetado === v ? '' : v)}>
+                    {v === 'S' ? 'Sí' : 'No'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <label className="lab">Trabajo requerido</label>
+          <textarea rows={2} value={t.trabajo} placeholder="Ej. Reapretar pernos y cambiar la empaquetadura" onChange={(e) => cambiar(i, 'trabajo', e.target.value)} />
+          <label className="lab">N° de notificación <small>(libre si no se creó aviso)</small></label>
+          <input inputMode="numeric" value={t.notificacion} placeholder="Ej. 10001234567" onChange={(e) => cambiar(i, 'notificacion', e.target.value)} />
+        </div>
+      ))}
+      <button className="btn" style={{ width: '100%' }} onClick={() => poner([...trabajos, trabajoVacio()])}>
+        + Agregar trabajo adicional
+      </button>
+      {conDatos > 4 && <p className="hint">La tabla de la pauta tiene 4 filas: del trabajo 5 en adelante siguen en el anexo, al final del PDF.</p>}
     </>
   )
 }

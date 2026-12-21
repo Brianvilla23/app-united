@@ -1610,3 +1610,11 @@ firmar» va ahora un recuadro (`.insp-supervisor`) con el nombre a la izquierda
 y la firma a la derecha: vacío dice «Toca aquí para firmar» (abre la misma
 hoja de firma); firmado muestra la firma y cuándo. La firma del supervisor
 salió de la grilla de arriba, que queda solo para los mantenedores.
+
+## 58. Inspección de fugas — nombre del supervisor, Victaulic y trabajo adicional (21-12-2026)
+- El nombre del supervisor se ESCRIBE en el paso 3 (parte con el de la cuenta o el último que firmó en ese celular); lo escrito queda como borrador hasta firmar y es el que va a la firma y a la pauta.
+- En la tabla de avisos el casillero «Piedmont» se llama solo «Victaulic» (sin «casillero»). La pauta impresa no cambia.
+- «Trabajo adicional identificado» (última página de la pauta): lo llena el supervisor, sin tope de filas (ítem mantenible con sugerencias, daño, prioridad Alta/Media/Baja, etiquetado S/N, trabajo requerido, N° de notificación libre si no hay aviso). Las 4 primeras van en la tabla de la pauta; de la 5 en adelante, y el texto completo de las que no caben, en el anexo, con una nota «Sigue en el anexo (N más)» en la banda del título. Sin filas, la tabla queda en blanco. Se guarda en `fuga_verificaciones.trabajos` (`sql/39_fugas_trabajo_adicional.sql`, aplicada) y como borrador en el celular hasta firmar.
+- Bajo la tabla de avisos, una línea dice qué iniciales van en TR e I.
+- El archivo se llama «Pauta de inspección Fuga EWS 2026-W51.pdf» (con «BORRADOR » adelante si falta la firma del supervisor); el borrador ya muestra lo que el supervisor tiene escrito.
+- Ejemplos en gris dentro de cada cuadro (Brayan: «un ejemplo transparente, eso ayuda mucho»).
