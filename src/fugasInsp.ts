@@ -367,13 +367,22 @@ export interface Verificacion {
   verificadoEn: string
   /** Cerrada SIN pauta porque no se hizo (supervisor o Planificación). */
   anulada: boolean
+  /** La reabrieron para corregir: los puntos se pueden cambiar y la pauta
+      firmada antes ya no vale, hasta que el supervisor firme de nuevo. */
+  reabierta: boolean
+  reabiertaPor: string
+  reabiertaEn: string
 }
+
+/** ¿La semana está cerrada? (verificada o anulada, y nadie la reabrió) */
+export const estaCerrada = (v: Verificacion | null | undefined): v is Verificacion => !!v && !v.reabierta
 
 const aVerificacion = (data: Record<string, unknown>): Verificacion => ({
   semana: String(data.semana ?? ''), ot: String(data.ot ?? ''), notificaciones: (data.notificaciones ?? {}) as Record<string, string>,
   trabajos: Array.isArray(data.trabajos) ? data.trabajos.map(trabajoDe).filter(trabajoConDatos) : [],
   verificadoPor: String(data.verificado_por ?? ''), verificadoEn: String(data.verificado_en ?? ''),
   anulada: !!data.anulada,
+  reabierta: !!data.reabierta, reabiertaPor: String(data.reabierta_por ?? ''), reabiertaEn: String(data.reabierta_en ?? ''),
 })
 
 export async function traerVerificacion(semana: string): Promise<Verificacion | null> {
@@ -396,10 +405,23 @@ export async function traerVerificaciones(semanas: string[]): Promise<Map<string
     a terminar), para que no quede dando vuelta. Solo supervisor o Planificación. */
 export async function anularInspeccion(semana: string, nombre: string): Promise<void> {
   const { error } = await supabase.from('fuga_verificaciones').upsert({
-    semana, ot: '', notificaciones: {}, trabajos: [], anulada: true,
+    semana, ot: '', notificaciones: {}, trabajos: [], anulada: true, reabierta: false,
     verificado_por: nombre.trim(), verificado_en: new Date().toISOString(),
   })
   if (error) throw new Error(error.message)
+}
+
+/** Vuelve a dejar editable una semana ya cerrada (Brayan, 22-12: «el punto está
+    bloqueado, ahora no se puede hacer modificaciones»). Solo supervisor o
+    Planificación. No borra nada: la OT, los avisos y el trabajo adicional
+    quedan para la nueva firma. */
+export async function reabrirInspeccion(semana: string, nombre: string): Promise<void> {
+  const { data, error } = await supabase.from('fuga_verificaciones').update({
+    reabierta: true, anulada: false, reabierta_por: nombre.trim(), reabierta_en: new Date().toISOString(),
+  }).eq('semana', semana).select('semana')
+  if (error) throw new Error(error.message)
+  // sin permiso la base no da error: simplemente no cambia ninguna fila
+  if (!data?.length) throw new Error('No se pudo reabrir: tu cuenta no tiene permiso de supervisor ni de Planificación.')
 }
 
 export async function verificar(
@@ -412,7 +434,7 @@ export async function verificar(
   if (e1) throw new Error(e1.message)
   const { error } = await supabase.from('fuga_verificaciones').upsert({
     semana, ot: ot.trim(), notificaciones, verificado_por: nombre.trim(), verificado_en: new Date().toISOString(),
-    trabajos: trabajos.map(trabajoDe).filter(trabajoConDatos), anulada: false,
+    trabajos: trabajos.map(trabajoDe).filter(trabajoConDatos), anulada: false, reabierta: false,
   })
   if (error) throw new Error(error.message)
 }

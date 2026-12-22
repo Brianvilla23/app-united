@@ -1625,3 +1625,11 @@ salió de la grilla de arriba, que queda solo para los mantenedores.
 - **TR e I** según las instrucciones de la propia pauta (TR = Trabajo Requerido, Sí/No; I = Iniciales) y la regla de Brayan: TR «S» solo donde se anotó N° de aviso para ese rack e ítem; si no, «N/A». I = iniciales de todos los mantenedores («DL/IC»). Antes TR llevaba iniciales.
 - **Cuenta que firma**: `fuga_firmas.cuenta` la pone la base sola (trigger, no se puede escribir otra); se ve bajo el nombre del supervisor. No va en `fuga_verificaciones` (se lee sin cuenta). `sql/40_fugas_cierre_y_cuenta.sql` (aplicada), también `fuga_verificaciones.anulada`.
 - La OT y los N° de aviso del supervisor quedan como borrador hasta firmar (antes se perdían al cambiar de paso).
+
+## 60. Inspección de fugas — reabrir una semana cerrada (22-12-2026)
+- Brayan: «el punto está bloqueado, ahora no se puede hacer modificaciones». Al verificar, la semana queda solo para mirar y no había cómo volver atrás.
+- **«Reabrir para corregir»** (supervisor o Planificación, con su cuenta y confirmación): los puntos se pueden cambiar de nuevo. Se conservan la OT, los avisos, el trabajo adicional y las firmas de los mantenedores. La pauta firmada antes deja de valer: el PDF sale «BORRADOR» y sin la firma anterior del supervisor hasta que firme otra vez. También sirve para una semana anulada por error.
+- Al tocar un punto con la semana cerrada, la app dice por qué no cambia y ofrece reabrirla (antes no pasaba nada).
+- Base: `fuga_verificaciones.reabierta / reabierta_por / reabierta_en` (`sql/41_fugas_reabrir.sql`, aplicada). ⚠️ Una fila de verificación ya NO significa «cerrada»: usar `estaCerrada(v)`. Para el Excel y los informes, tomar solo las filas con `anulada = false` y `reabierta = false`.
+- Al volver a la app se relee el cierre (otro celular pudo cerrarla o reabrirla).
+- En esta app se desplaza `<body>`, no la ventana: `window.scrollTo` no hace nada; usar `irArriba()`.

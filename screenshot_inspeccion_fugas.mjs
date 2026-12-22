@@ -34,6 +34,7 @@ tablas.avance_item.push(
   { actividad: 'inspfuga_firma', lado: 'alimentacion', rack: 0, item: `${ANTERIOR}~1`, hecho: true, datos: { nombre: 'Pedro Soto', inicial: 'PS' }, creado_por: 'Pedro Soto', created_at: hace7.toISOString() },
 )
 const escrituras = []
+let sinPermiso = false
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true, hasTouch: true, isMobile: true })
 await ctx.addInitScript(() => {
@@ -57,6 +58,13 @@ await ctx.route('**://*.supabase.co/**', async (r) => {
   }
   if (m === 'HEAD') return json([])
   const cuerpo = req.postData() ?? ''
+  if (m === 'PATCH' && tabla === 'fuga_verificaciones') {
+    const sem = url.match(/semana=eq\.([^&]+)/)?.[1]
+    const filas = tablas[tabla].filter((f) => f.semana === sem)
+    for (const f of filas) Object.assign(f, JSON.parse(cuerpo))
+    escrituras.push(`PATCH ${tabla} ${sem} ${cuerpo}`)
+    return json(sinPermiso ? [] : filas.map((f) => ({ semana: f.semana })))
+  }
   if (tabla && tabla !== 'avance_item') {
     const p = JSON.parse(cuerpo)
     for (const f of (Array.isArray(p) ? p : [p])) {
@@ -69,7 +77,7 @@ await ctx.route('**://*.supabase.co/**', async (r) => {
   } else if (tabla === 'avance_item') tablas.avance_item.push(JSON.parse(cuerpo))
   return json([], 201)
 })
-const page = await ctx.newPage()
+const page = await ctx.newPage(); page.setDefaultTimeout(120000)
 const cdp = await ctx.newCDPSession(page)
 page.on('pageerror', (e) => console.log('ERROR DE PÁGINA:', e.message))
 const espera = (ms = 350) => page.waitForTimeout(ms)
@@ -274,11 +282,45 @@ console.log('Estado final:', (await page.locator('.insp-estado').innerText()).re
 const [bajada] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: /Descargar la pauta/ }).click()])
 await bajada.saveAs('prueba_pauta_fugas.pdf')
 console.log('PDF:', bajada.suggestedFilename(), fs.statSync('prueba_pauta_fugas.pdf').size, 'bytes')
+// --- REABRIR (22-12): «el punto está bloqueado, no se puede hacer modificaciones»
+const limpio = async (l) => (await l.innerText()).replace(/\s+/g, ' ')
+const cuenta = async () => (await page.locator('.insp-estado b').first().innerText())
+await page.locator('.insp-pasos button').nth(0).click(); await espera(500); await rack(6)
+const antes = await cuenta()
+await page.locator('.insp-venteos button').first().click(); await espera(400)
+console.log('Cerrada, al tocar un punto:', await limpio(page.locator('.modal')), '| fugas antes/después:', antes, await cuenta())
+await page.screenshot({ path: 'shot_fugas_14_punto_bloqueado.png' })
+await page.locator('.modal-x').click(); await espera(300)
+await vasija('R5'); console.log('Cerrada, dentro de la vasija avisa:', await page.locator('.modal .insp-bloqueada').count() > 0)
+await page.locator('.modal .insp-bloqueada').getByRole('button', { name: 'Reabrir para corregir' }).click(); await espera(900)
+const cajaPregunta = await page.locator('.borrar-confirma').first().boundingBox()
+console.log('Confirmación al reabrir:', await limpio(page.locator('.borrar-confirma').first()), '| ¿a la vista?', cajaPregunta.y > 40 && cajaPregunta.y + cajaPregunta.height < 844, `(y ${Math.round(cajaPregunta.y)} a ${Math.round(cajaPregunta.y + cajaPregunta.height)})`)
+await page.screenshot({ path: 'shot_fugas_15_reabrir.png' })
+sinPermiso = true; const copia = JSON.stringify(tablas.fuga_verificaciones)
+await page.getByRole('button', { name: 'Sí, reabrir' }).click(); await espera(900)
+console.log('Sin permiso en la base:', await limpio(page.locator('p.memb-aviso').first()))
+sinPermiso = false; tablas.fuga_verificaciones.splice(0, 99, ...JSON.parse(copia))
+await page.getByRole('button', { name: 'Sí, reabrir' }).click(); await espera(1200)
+console.log('Al reabrir vuelve arriba:', await page.evaluate(() => document.body.scrollTop) === 0)
+console.log('Reabierta:', await limpio(page.locator('.insp-estado')), '|', await limpio(page.locator('p.memb-aviso').first()))
+await rack(6); await page.locator('.insp-venteos button').first().click(); await espera(400)
+console.log('Fugas después de tocar el mismo punto:', await cuenta(), '| ¿sale el aviso de bloqueo?', await page.locator('.insp-bloqueada').count() > 0)
+await page.evaluate(() => { document.body.scrollTo(0, 0); window.scrollTo(0, 0) }); await page.screenshot({ path: 'shot_fugas_16_reabierta.png' })
+await page.locator('.insp-pasos button').nth(2).click(); await espera(1000)
+console.log('Paso 3 reabierta, supervisor:', await limpio(sup()), '| ¿firma vieja a la vista?', await sup().locator('img').count() > 0,
+  '| nombre:', await page.locator('.insp-supervisor-nombre').inputValue(), '| avisos:', (await page.locator('.insp-aviso').evaluateAll((x) => x.map((i) => i.value || '—'))).join(','), '| trabajos:', await page.locator('.insp-trabajo').count())
+const [b2] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: /Ver la pauta llena/ }).click()])
+await b2.saveAs('prueba_pauta_fugas_reabierta.pdf'); console.log('PDF mientras está reabierta:', b2.suggestedFilename())
+await page.locator('.insp-supervisor-vacia').click(); await espera(300)
+await firmarConDedo(); await page.getByRole('button', { name: 'Verificar y firmar' }).click(); await espera(1200)
+const [b3] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: /Descargar la pauta/ }).click()])
+await b3.saveAs('prueba_pauta_fugas_corregida.pdf')
+console.log('Firmada de nuevo:', b3.suggestedFilename(), '|', await limpio(page.locator('.insp-estado')), '| en la base: reabierta', tablas.fuga_verificaciones.find((f) => !f.anulada)?.reabierta, '| firmas de supervisor guardadas:', tablas.fuga_firmas.filter((f) => f.rol === 'supervisor').length)
 // con cuenta, el paso 2 también ofrece la pauta
 await page.locator('.insp-pasos button').nth(1).click(); await espera(500)
 console.log('Con cuenta, ¿se ofrece el PDF en el paso 2?', await page.getByRole('button', { name: /pauta.*PDF/ }).count() > 0)
 // --- la semana anterior que quedó sin cerrar
-await page.evaluate(() => window.scrollTo(0, 0)); await espera(300)
+await page.evaluate(() => { document.body.scrollTo(0, 0); window.scrollTo(0, 0) }); await espera(300)
 const pend = page.locator('.insp-pendiente')
 console.log('Aviso de semana sin cerrar:', await pend.count() ? (await pend.first().innerText()).replace(/\s+/g, ' ') : 'NO APARECE')
 await page.screenshot({ path: 'shot_fugas_12_pendiente.png' })
@@ -290,12 +332,23 @@ await page.getByRole('button', { name: /Anular esta inspección/ }).click(); awa
 console.log('Confirmación al anular:', (await page.locator('.borrar-confirma').last().innerText()).replace(/\s+/g, ' '))
 await page.getByRole('button', { name: 'Sí, anular' }).click(); await espera(1200)
 console.log('Después de anular:', (await page.locator('.insp-estado .insp-chip').innerText()), '|', (await page.locator('p.memb-aviso').first().innerText()).replace(/\s+/g, ' '))
+// una anulada por error también se reabre
+await page.locator('.insp-pasos button').nth(2).click(); await espera(500)
+await page.getByRole('button', { name: 'Reabrir para corregir' }).click(); await espera(200)
+await page.getByRole('button', { name: 'Sí, reabrir' }).click(); await espera(1200)
+console.log('Anulada y reabierta:', await limpio(page.locator('.insp-estado')))
+await page.getByRole('button', { name: /Volver a esta semana/ }).click(); await espera(1000)
+console.log('Reabierta de otra semana, ¿vuelve el aviso de sin cerrar?', await page.locator('.insp-pendiente').count() > 0)
+await page.locator('.insp-pendiente').first().getByRole('button', { name: /Abrir la/ }).click(); await espera(900)
+await page.locator('.insp-pasos button').nth(2).click(); await espera(900)
+await page.getByRole('button', { name: /Anular esta inspección/ }).click(); await espera(200)
+await page.getByRole('button', { name: 'Sí, anular' }).click(); await espera(1200)
 await page.getByRole('button', { name: /Volver a esta semana/ }).click(); await espera(1000)
 console.log('Al volver, ¿sigue el aviso de semana sin cerrar?', await page.locator('.insp-pendiente').count() > 0)
 console.log('Cierre de esta semana:', (await page.locator('p.entrega-ok', { hasText: 'parte en blanco' }).first().innerText()).replace(/\s+/g, ' '))
 await page.locator('.insp-semanas summary').click(); await espera(200)
 console.log('Semanas anteriores:', (await page.locator('.insp-semanas').innerText()).replace(/\s+/g, ' '))
-await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: 'shot_fugas_13_cerrada.png' })
+await page.evaluate(() => { document.body.scrollTo(0, 0); window.scrollTo(0, 0) }); await page.screenshot({ path: 'shot_fugas_13_cerrada.png' })
 console.log('Hallazgos subidos:', tablas.avance_item.filter((x) => String(x.actividad).startsWith('inspfuga:') && x.hecho).length)
 for (const e of escrituras) console.log('  ', e)
 await browser.close(); await server.close()

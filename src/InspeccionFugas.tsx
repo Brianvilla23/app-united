@@ -3,7 +3,7 @@
 //   2. FIRMAS    — cada mantenedor firma con el dedo y se envía a verificar.
 //   3. VERIFICAR — el supervisor (con su cuenta) revisa, pone los N° de aviso,
 //                  firma, y recién ahí sale la pauta BHP en PDF.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlanoRack, { POS_FLANGE, idFlange } from './PlanoRack'
 import DiagramaVasija from './DiagramaVasija'
 import DiagramaManifold from './DiagramaManifold'
@@ -22,7 +22,7 @@ import type { LadoRack } from './types'
 import {
   ANEXO_MANGUERA, ITEMS, PIEZAS_POR_VASIJA, RACKS_CON_TAPA, RACKS_EWS, codVenteo, enviarAVerificar, flangeDe, guardarFirmaMantenedor, guardarOt, hallazgosDe,
   inicialesDe, itemDe, itemsDeVasija, manifoldDe, nombreCasillero, marcarFuga, marcarRevisado, quitarFirmaMantenedor, semanaInspeccion, subirPlantilla,
-  anularInspeccion, proximoLunes, semanasAnteriores, traerVerificaciones, useSemanasConDatos,
+  anularInspeccion, estaCerrada, proximoLunes, reabrirInspeccion, semanasAnteriores, traerVerificaciones, useSemanasConDatos,
   traerFirmas, traerPlantilla, traerVerificacion, trabajoConDatos, trabajoVacio, useHallazgos, useRonda, verificar,
   type Firma as FirmaGuardada, type Hallazgo, type LadoPieza, type TrabajoAdicional, type Verificacion,
 } from './fugasInsp'
@@ -33,6 +33,10 @@ type Plano = 'alimentacion' | 'descarga' | 'manifold'
 
 const NOMBRE_SECTOR: Record<LadoRack, string> = { alimentacion: 'Alimentación', descarga: 'Descarga' }
 const AMBAR = { color: '#fde68a', texto: '#713f12' }
+
+/** Vuelve arriba. En esta app se desplaza <body> (html y body llevan
+    `overflow-x: hidden`), no la ventana: `window.scrollTo` solo no hace nada. */
+const irArriba = () => { document.body.scrollTo(0, 0); window.scrollTo(0, 0) }
 
 /** Las piezas que el plano de vasijas dibuja solas. */
 function piezaDibujada(h: Hallazgo): ComponenteFuga | null {
@@ -66,24 +70,41 @@ export default function InspeccionFugas({ onNombre }: { onNombre: (n: string) =>
   const ronda = useRonda(semana)
   const [paso, setPaso] = useState<Paso>('registro')
   const [verificacion, setVerificacion] = useState<Verificacion | null>(null)
+  /** Llegó al paso 3 tocando «Reabrir para corregir» en un punto bloqueado. */
+  const [pideReabrir, setPideReabrir] = useState(false)
   const conDatos = useSemanasConDatos()
   const anteriores = useMemo(() => semanasAnteriores(8).filter((s) => s !== actual), [actual])
   const [cierres, setCierres] = useState<Map<string, Verificacion> | null>(null)
 
+  const semanaALaVista = useRef(semana)
+  semanaALaVista.current = semana
   const leerVerificacion = useCallback(async () => {
-    try { setVerificacion(await traerVerificacion(semana)) } catch { /* sin señal: se sigue registrando */ }
+    try {
+      const v = await traerVerificacion(semana)
+      // si mientras tanto se cambió de semana, esta respuesta ya no corresponde
+      if (semanaALaVista.current === semana) setVerificacion(v)
+    } catch { /* sin señal: se sigue registrando */ }
     try { setCierres(await traerVerificaciones(anteriores)) } catch { /* sin señal: no se sabe cuáles quedaron abiertas */ }
   }, [semana, anteriores])
   useEffect(() => { void leerVerificacion() }, [leerVerificacion])
+  // al volver a la app se relee: otro celular pudo cerrarla o reabrirla
+  useEffect(() => {
+    const alVolver = () => { if (document.visibilityState === 'visible') void leerVerificacion() }
+    document.addEventListener('visibilitychange', alVolver)
+    return () => document.removeEventListener('visibilitychange', alVolver)
+  }, [leerVerificacion])
 
-  const abrir = (s: string) => { setVerificacion(null); setSemana(s); setPaso('registro'); window.scrollTo(0, 0) }
+  /** El cierre VIGENTE. Reabierta para corregir no cuenta como cerrada. */
+  const cierre = estaCerrada(verificacion) ? verificacion : null
+  const abrir = (s: string) => { setVerificacion(null); setPideReabrir(false); setSemana(s); setPaso('registro'); irArriba() }
+  const irAReabrir = () => { setPideReabrir(true); setPaso('verificar'); irArriba() }
   const tieneAlgo = (s: string) => { const r = conDatos.get(s); return !!r && (r.fugas > 0 || r.revisados > 0 || r.firmas > 0 || r.enviada) }
   // semanas anteriores con algo registrado que nadie cerró (ni verificada ni anulada)
-  const pendientes = cierres ? anteriores.filter((s) => tieneAlgo(s) && !cierres.has(s)) : []
+  const pendientes = cierres ? anteriores.filter((s) => tieneAlgo(s) && !estaCerrada(cierres.get(s))) : []
   const historial = anteriores.filter((s) => tieneAlgo(s) || cierres?.has(s))
 
   const fugas = hallazgos.filter((h) => itemDe(h.cod)?.mf)
-  const estado = verificacion?.anulada ? 'Anulada' : verificacion ? 'Verificada' : ronda.enviada ? 'Por verificar' : 'En registro'
+  const estado = cierre?.anulada ? 'Anulada' : cierre ? 'Verificada' : verificacion?.reabierta ? 'Reabierta' : ronda.enviada ? 'Por verificar' : 'En registro'
 
   return (
     <div className="insp">
@@ -112,17 +133,23 @@ export default function InspeccionFugas({ onNombre }: { onNombre: (n: string) =>
           </div>
         )
       })}
-      {verificacion && (
-        <p className={verificacion.anulada ? 'memb-aviso' : 'entrega-ok'}>
-          {verificacion.anulada
-            ? `Inspección anulada por ${verificacion.verificadoPor || 'el supervisor'} el ${cuandoComentario(verificacion.verificadoEn)}: no se hizo y no tiene pauta.`
-            : `Inspección cerrada: la verificó ${verificacion.verificadoPor || 'el supervisor'} el ${cuandoComentario(verificacion.verificadoEn)}.`}
+      {verificacion?.reabierta && (
+        <p className="memb-aviso">
+          Reabierta para corregir por {verificacion.reabiertaPor || 'el supervisor'} el {cuandoComentario(verificacion.reabiertaEn)}.
+          Ya se pueden cambiar los puntos. La pauta firmada antes no vale: el supervisor tiene que firmar de nuevo (paso 3).
+        </p>
+      )}
+      {cierre && (
+        <p className={cierre.anulada ? 'memb-aviso' : 'entrega-ok'}>
+          {cierre.anulada
+            ? `Inspección anulada por ${cierre.verificadoPor || 'el supervisor'} el ${cuandoComentario(cierre.verificadoEn)}: no se hizo y no tiene pauta.`
+            : `Inspección cerrada: la verificó ${cierre.verificadoPor || 'el supervisor'} el ${cuandoComentario(cierre.verificadoEn)}.`}
           {semana === actual && ` La de la semana siguiente parte en blanco el ${proximoLunes()}.`}
         </p>
       )}
 
       <div className="insp-estado">
-        <span className={'insp-chip ' + (verificacion ? 'ok' : ronda.enviada ? 'espera' : '')}>{estado}</span>
+        <span className={'insp-chip ' + (cierre ? 'ok' : verificacion?.reabierta || ronda.enviada ? 'espera' : '')}>{estado}</span>
         <span><b>{fugas.length}</b> fugas</span>
         <span><b>{ronda.revisados.size}</b> de 12 racks revisados</span>
         <span><b>{ronda.firmas.size}</b> firmas</span>
@@ -130,18 +157,18 @@ export default function InspeccionFugas({ onNombre }: { onNombre: (n: string) =>
       <div className="seg insp-pasos">
         <button className={paso === 'registro' ? 'on' : ''} onClick={() => setPaso('registro')}>1 · Registro</button>
         <button className={paso === 'firmas' ? 'on' : ''} onClick={() => setPaso('firmas')}>2 · Firmas</button>
-        <button className={paso === 'verificar' ? 'on' : ''} onClick={() => setPaso('verificar')}>3 · Supervisor</button>
+        <button className={paso === 'verificar' ? 'on' : ''} onClick={() => { setPideReabrir(false); setPaso('verificar') }}>3 · Supervisor</button>
       </div>
 
       {paso === 'registro' && (
         <Registro
           key={semana} semana={semana} hallazgos={hallazgos} revisados={ronda.revisados}
-          cerrada={!!verificacion} irAFirmas={() => setPaso('firmas')}
+          cerrada={!!cierre} irAFirmas={() => setPaso('firmas')} irAReabrir={irAReabrir}
         />
       )}
       {paso === 'firmas' && (
         <Firmas
-          key={semana} semana={semana} hallazgos={hallazgos} ronda={ronda} cerrada={!!verificacion}
+          key={semana} semana={semana} hallazgos={hallazgos} ronda={ronda} cerrada={!!cierre}
           notificaciones={verificacion?.notificaciones ?? {}} irAVerificar={() => setPaso('verificar')}
         />
       )}
@@ -149,9 +176,10 @@ export default function InspeccionFugas({ onNombre }: { onNombre: (n: string) =>
         <Puerta onNombre={onNombre}>
           {(cuenta) => (
             <Verificar
-              key={semana} semana={semana} ronda={ronda} verificacion={verificacion}
+              key={semana} semana={semana} ronda={ronda} verificacion={cierre} anterior={verificacion}
               nombre={cuenta.nombre ?? cuenta.correo ?? ''} esPlanificacion={cuenta.planificacion}
-              alVerificar={leerVerificacion}
+              alVerificar={leerVerificacion} pideReabrir={pideReabrir}
+              alReabrir={async () => { await leerVerificacion(); setPideReabrir(false); setPaso('registro'); irArriba() }}
             />
           )}
         </Puerta>
@@ -166,8 +194,8 @@ export default function InspeccionFugas({ onNombre }: { onNombre: (n: string) =>
             return (
               <div key={s}>
                 <b>{s}</b>
-                <span className={v?.anulada ? 'anulada' : v ? 'ok' : 'abierta'}>
-                  {v?.anulada ? 'Anulada' : v ? 'Verificada' : 'Sin cerrar'}{r ? ` · ${r.fugas} ${r.fugas === 1 ? 'fuga' : 'fugas'}` : ''}
+                <span className={!estaCerrada(v) ? 'abierta' : v.anulada ? 'anulada' : 'ok'}>
+                  {v?.reabierta ? 'Reabierta, sin cerrar' : v?.anulada ? 'Anulada' : v ? 'Verificada' : 'Sin cerrar'}{r ? ` · ${r.fugas} ${r.fugas === 1 ? 'fuga' : 'fugas'}` : ''}
                 </span>
                 <button className="btn sm ghost" onClick={() => abrir(s)}>{s === semana ? 'Abierta' : 'Abrir'}</button>
               </div>
@@ -181,10 +209,22 @@ export default function InspeccionFugas({ onNombre }: { onNombre: (n: string) =>
 
 // ----------------------------------------------------------------- registro
 
-function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
+/** Por qué un punto no cambia y cómo se desbloquea. */
+function AvisoCerrada({ semana, irAReabrir }: { semana: string; irAReabrir: () => void }) {
+  return (
+    <div className="insp-bloqueada">
+      <span>La semana {semana} ya está cerrada: los puntos quedan solo para mirar. Si hay que corregir algo, el supervisor o Planificación la reabre.</span>
+      <button className="btn sm" onClick={irAReabrir}>Reabrir para corregir</button>
+    </div>
+  )
+}
+
+function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas, irAReabrir }: {
   semana: string; hallazgos: Hallazgo[]; revisados: Map<number, { quien: string; fecha: number }>
-  cerrada: boolean; irAFirmas: () => void
+  cerrada: boolean; irAFirmas: () => void; irAReabrir: () => void
 }) {
+  /** Tocó un punto con la semana cerrada: se le dice por qué no cambia. */
+  const [tocoCerrada, setTocoCerrada] = useState(false)
   const [rack, setRack] = useState(1)
   const [plano, setPlano] = useState<Plano>('alimentacion')
   const [abierta, setAbierta] = useState<{ tipo: 'vasija' | 'manifold'; id: string } | null>(null)
@@ -197,7 +237,7 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
   const hay = (ubic: string, cod: string, lado: LadoPieza, sec: LadoRack = sector) =>
     delRack.some((h) => h.sector === sec && h.ubicacion === ubic && h.cod === cod && h.lado === lado)
   const tocar = (ubic: string, cod: string, lado: LadoPieza, sec: LadoRack = sector) => {
-    if (cerrada) return
+    if (cerrada) { if (!abierta) setTocoCerrada(true); return }
     void marcarFuga(semana, rack, sec, ubic, cod, lado, !hay(ubic, cod, lado, sec))
   }
 
@@ -232,7 +272,18 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
 
   return (
     <>
-      {cerrada && <p className="entrega-ok">Esta semana ya fue verificada por el supervisor: queda solo para mirar.</p>}
+      {cerrada && <AvisoCerrada semana={semana} irAReabrir={irAReabrir} />}
+      {cerrada && tocoCerrada && (
+        <HojaVisor>
+          <div className="modal insp-hoja">
+            <div className="modal-head">
+              <b>Este punto está bloqueado</b>
+              <button className="modal-x" aria-label="Cerrar" onClick={() => setTocoCerrada(false)}>✕</button>
+            </div>
+            <AvisoCerrada semana={semana} irAReabrir={irAReabrir} />
+          </div>
+        </HojaVisor>
+      )}
       <div className="hidro-racks" role="group" aria-label="Rack">
         {RACKS_EWS.map((r) => (
           <button key={r} className={(r === rack ? 'on ' : '') + (revisados.has(r) ? 'visto' : '')} onClick={() => { setRack(r); setAbierta(null) }}>
@@ -365,6 +416,7 @@ function Registro({ semana, hallazgos, revisados, cerrada, irAFirmas }: {
               <b>{abierta.tipo === 'vasija' ? `Vasija ${abierta.id}` : `Manifold ${abierta.id}`} · Rack {rack}</b>
               <button className="modal-x" aria-label="Cerrar" onClick={() => setAbierta(null)}>✕</button>
             </div>
+            {cerrada && <AvisoCerrada semana={semana} irAReabrir={irAReabrir} />}
             <small className="hint">
               {abierta.tipo === 'vasija'
                 ? `Lado ${NOMBRE_SECTOR[sector].toLowerCase()} · toca lo que está fugando; tocar de nuevo lo quita.`
@@ -439,13 +491,18 @@ function BotonPauta({ semana, ronda, definitiva, principal = false, previa }: {
       const plantilla = await traerPlantilla()
       if (!plantilla) throw new Error('No está la pauta en blanco en la base: avísale a Planificación.')
       const [firmas, verificacion] = await Promise.all([traerFirmas(semana), traerVerificacion(semana)])
-      const paraPdf = verificacion ?? (previa ? { semana, verificadoPor: '', verificadoEn: '', anulada: false, ...previa } : null)
+      const vale = estaCerrada(verificacion)
+      const paraPdf = vale || !previa ? verificacion : {
+        semana, verificadoPor: '', verificadoEn: '', anulada: false, reabierta: false, reabiertaPor: '', reabiertaEn: '', ...previa,
+      }
       const bytes = await generarPauta({
-        plantilla, semana, hallazgos: await hallazgosDe(semana), revisados: ronda.revisados, firmas, verificacion: paraPdf,
+        plantilla, semana, hallazgos: await hallazgosDe(semana), revisados: ronda.revisados, verificacion: paraPdf,
+        // reabierta: la firma anterior del supervisor no respalda lo corregido
+        firmas: vale ? firmas : firmas.filter((f) => f.rol !== 'supervisor'),
       })
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }))
       const a = document.createElement('a')
-      a.href = url; a.download = (verificacion ? '' : 'BORRADOR ') + nombrePauta(semana); a.click()
+      a.href = url; a.download = (vale ? '' : 'BORRADOR ') + nombrePauta(semana); a.click()
       setTimeout(() => URL.revokeObjectURL(url), 5000)
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo generar el PDF.') } finally { setTrabajando(false) }
   }
@@ -614,9 +671,14 @@ function Firmas({ semana, hallazgos, ronda, cerrada, notificaciones, irAVerifica
 
 // ---------------------------------------------------------------- verificar
 
-function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVerificar }: {
-  semana: string; ronda: ReturnType<typeof useRonda>; verificacion: Verificacion | null
+function Verificar({ semana, ronda, verificacion, anterior, nombre, esPlanificacion, alVerificar, pideReabrir, alReabrir }: {
+  semana: string; ronda: ReturnType<typeof useRonda>
+  /** El cierre vigente (null si nadie la ha cerrado o si la reabrieron). */
+  verificacion: Verificacion | null
+  /** Lo último guardado, aunque esté reabierta: de ahí parten la OT y los avisos. */
+  anterior: Verificacion | null
   nombre: string; esPlanificacion: boolean; alVerificar: () => Promise<void>
+  pideReabrir: boolean; alReabrir: () => Promise<void>
 }) {
   const hallazgos = useHallazgos(semana)
   const [firmas, setFirmas] = useState<FirmaGuardada[]>([])
@@ -627,16 +689,20 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
   const [borradorAvisos, setBorradorAvisos] = useBorrador(`insp-avisos:${semana}`)
   const ot = useMemo(() => {
     if (borradorOt) { try { return String(JSON.parse(borradorOt)) } catch { /* borrador dañado */ } }
-    return verificacion?.ot || ronda.ot
-  }, [borradorOt, verificacion, ronda.ot])
+    return anterior?.ot || ronda.ot
+  }, [borradorOt, anterior, ronda.ot])
   const setOt = (v: string) => setBorradorOt(JSON.stringify(v))
   const notif = useMemo<Record<string, string>>(() => {
     if (borradorAvisos) { try { return JSON.parse(borradorAvisos) as Record<string, string> } catch { /* borrador dañado */ } }
-    return verificacion?.notificaciones ?? {}
-  }, [borradorAvisos, verificacion])
+    return anterior?.notificaciones ?? {}
+  }, [borradorAvisos, anterior])
   const setNotif = (n: Record<string, string>) => setBorradorAvisos(JSON.stringify(n))
   const [firmando, setFirmando] = useState(false)
   const [anulando, setAnulando] = useState(false)
+  const [reabriendo, setReabriendo] = useState(pideReabrir)
+  // la pregunta tiene que quedar a la vista, venga de donde venga
+  const preguntaReabrir = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (reabriendo) preguntaReabrir.current?.scrollIntoView({ block: 'center' }) }, [reabriendo])
   const [trabajando, setTrabajando] = useState(false)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
@@ -648,8 +714,8 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
   const [borradorTA, setBorradorTA] = useBorrador(`insp-trabajos:${semana}`)
   const trabajos = useMemo<TrabajoAdicional[]>(() => {
     if (borradorTA) { try { return JSON.parse(borradorTA) as TrabajoAdicional[] } catch { /* borrador dañado: se usa lo firmado */ } }
-    return verificacion?.trabajos ?? []
-  }, [borradorTA, verificacion])
+    return anterior?.trabajos ?? []
+  }, [borradorTA, anterior])
   const ponerTrabajos = (lista: TrabajoAdicional[]) => setBorradorTA(JSON.stringify(lista))
   const trabajosSinFirmar = !!verificacion && !!borradorTA
     && JSON.stringify(trabajos.filter(trabajoConDatos).map(limpiarTrabajo)) !== JSON.stringify(verificacion.trabajos.map(limpiarTrabajo))
@@ -665,14 +731,16 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
 
   const filas = resumenPorCasillero(hallazgos)
   const mantenedores = firmas.filter((f) => f.rol === 'mantenedor').sort((a, b) => a.puesto - b.puesto)
-  const supervisor = firmas.find((f) => f.rol === 'supervisor')
+  // reabierta: la firma anterior ya no cuenta, solo se recuerda el nombre
+  const ultimaFirma = firmas.find((f) => f.rol === 'supervisor')
+  const supervisor = verificacion ? ultimaFirma : undefined
   const listo = !!ronda.enviada && mantenedores.length > 0
   const nombreSup = useMemo(() => {
     if (nombreBorrador) { try { return String(JSON.parse(nombreBorrador)) } catch { /* borrador dañado */ } }
     let recordado = ''
     try { recordado = localStorage.getItem(NOMBRE_SUPERVISOR) ?? '' } catch { /* modo privado */ }
-    return supervisor?.nombre || recordado || nombre
-  }, [nombreBorrador, supervisor?.nombre, nombre])
+    return ultimaFirma?.nombre || recordado || nombre
+  }, [nombreBorrador, ultimaFirma?.nombre, nombre])
   // se guarda en JSON para que un cuadro vaciado a propósito quede vacío
   const setNombreSup = (v: string) => guardarNombre(JSON.stringify(v))
   const nombreListo = nombreSup.trim().length > 1
@@ -700,13 +768,38 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo anular.') } finally { setTrabajando(false) }
   }
 
+  const reabrir = async () => {
+    setTrabajando(true); setError('')
+    try {
+      await reabrirInspeccion(semana, nombre)
+      await alReabrir()
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo reabrir.') } finally { setTrabajando(false) }
+  }
+  const bloqueReabrir = verificacion && (reabriendo ? (
+    <div className="borrar-confirma" style={{ margin: '10px 0' }} ref={preguntaReabrir}>
+      <span>
+        ¿Reabrir la inspección de la semana {semana}? Se podrán cambiar los puntos del diagrama.
+        {!verificacion.anulada && ' La pauta que ya se firmó deja de valer: el supervisor firma de nuevo y se baja otra vez.'}
+        {' '}Las firmas de los mantenedores se mantienen; si cambia algo que ellos firmaron, que firmen de nuevo en el paso 2.
+      </span>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn sm" disabled={trabajando} onClick={() => void reabrir()}>{trabajando ? 'Reabriendo…' : 'Sí, reabrir'}</button>
+        <button className="btn sm ghost" onClick={() => setReabriendo(false)}>No</button>
+      </div>
+    </div>
+  ) : (
+    <div className="insp-bloqueada">
+      <span>{verificacion.anulada ? '¿Se anuló por error?' : '¿Falta corregir un punto del diagrama?'}</span>
+      <button className="btn sm" onClick={() => setReabriendo(true)}>Reabrir para corregir</button>
+    </div>
+  ))
+
   if (verificacion?.anulada) {
     return (
       <>
         {error && <p className="memb-aviso">{error}</p>}
-        <p className="hint">
-          Esta inspección quedó anulada (no se hizo): no tiene pauta ni pasa a la base. Si fue un error, avísale a Planificación.
-        </p>
+        <p className="hint">Esta inspección quedó anulada (no se hizo): no tiene pauta ni pasa a la base.</p>
+        {bloqueReabrir}
       </>
     )
   }
@@ -722,7 +815,8 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
   return (
     <>
       {error && <p className="memb-aviso">{error}</p>}
-      {aviso && <p className="entrega-ok">{aviso}</p>}
+      {aviso && verificacion && <p className="entrega-ok">{aviso}</p>}
+      {bloqueReabrir}
 
       {hayPlantilla === false && (
         <div className="borrar-confirma" style={{ margin: '10px 0' }}>
@@ -833,7 +927,7 @@ function Verificar({ semana, ronda, verificacion, nombre, esPlanificacion, alVer
       ) : (
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className={'btn' + (verificacion ? ' sm ghost' : ' primary')} disabled={!listo || trabajando || !nombreListo} onClick={() => setFirmando(true)}>
-            {verificacion ? 'Corregir y firmar de nuevo' : `Firmar como ${nombreSup.trim() || 'supervisor'}`}
+            {verificacion ? 'Cambié avisos u OT: firmar de nuevo' : `Firmar como ${nombreSup.trim() || 'supervisor'}`}
           </button>
           {hayPlantilla !== false && (
             <BotonPauta
